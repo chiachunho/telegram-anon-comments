@@ -61,14 +61,15 @@ For the full walkthrough (creating the bot, the Mini App, the Cloudflare Worker,
 
 Pushes to `main` are deployed automatically by GitHub Actions (`.github/workflows/ci.yml`). The required secrets and variables are listed in [DEPLOYMENT.md step 12](DEPLOYMENT.md#12-automatic-deployment-with-github-actions). Setting up an environment where Claude Code can query logs and health status directly is covered in [step 13](DEPLOYMENT.md#13-letting-claude-help-debug).
 
-Quick summary:
+Setup needs no local machine: everything is done in a browser, the Telegram app and the Cloudflare and GitHub dashboards. Quick summary:
 
 1. Create a bot with @BotFather, and add it as an admin of the channel (edit messages) and of the discussion group
-2. `wrangler kv namespace create POSTS`, fill in `wrangler.toml`, `wrangler deploy`
-3. `wrangler secret put BOT_TOKEN`, `wrangler secret put WEBHOOK_SECRET`
-4. Create the Mini App with @BotFather `/newapp` pointing at the Worker URL, put the direct link in `MINI_APP_LINK`, and deploy again
-5. `setWebhook` to `https://<worker>/telegram`
-6. (Optional) Create an admin log group and put its ID in `ADMIN_CHAT_ID`
+2. Create a Cloudflare API token, and set the GitHub secrets (`CLOUDFLARE_API_TOKEN`, `BOT_TOKEN`) and variables (`CLOUDFLARE_ACCOUNT_ID`, `WORKER_URL`, `PROD_CHANNEL_ID`)
+3. Create the Mini App with @BotFather `/newapp` pointing at the Worker URL, and put the direct link in the `MINI_APP_LINK` variable
+4. Run the **CI / Deploy** workflow: it creates the KV namespace, deploys the Worker with its secrets and sets the webhook
+5. (Optional) Create an admin log group, put its ID in the `ADMIN_CHAT_ID` variable, and run the workflow again
+
+Deploying by hand with `wrangler` from your own machine is also covered in DEPLOYMENT.md.
 
 ## Administration
 

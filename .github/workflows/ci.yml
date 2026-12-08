@@ -69,7 +69,7 @@ jobs:
         working-directory: .
         run: |
           missing=()
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BOT_TOKEN WEBHOOK_SECRET KV_NAMESPACE_ID WORKER_URL VAR_MINI_APP_LINK; do
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BOT_TOKEN WORKER_URL VAR_MINI_APP_LINK; do
             if [ -z "${!name}" ]; then missing+=("${name#VAR_}"); fi
           done
           if [ -z "$PROD_CHANNEL_ID$TEST_CHANNEL_ID$LEGACY_CHANNEL_ID" ]; then missing+=("PROD_CHANNEL_ID"); fi
@@ -91,10 +91,29 @@ jobs:
       - run: npm ci
         if: steps.config.outputs.ready == 'true'
 
+      # WEBHOOK_SECRET is optional: without it, derive a stable value from BOT_TOKEN
+      # (hex fits Telegram's secret_token charset). Rotating BOT_TOKEN rotates it too.
+      # Written under a new name so it doesn't depend on GITHUB_ENV overriding job-level env.
+      - name: Resolve webhook secret
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          secret="$WEBHOOK_SECRET"
+          if [ -z "$secret" ]; then
+            secret=$(printf 'webhook-secret:%s' "$BOT_TOKEN" | sha256sum | cut -d' ' -f1)
+            echo "WEBHOOK_SECRET not set; derived from BOT_TOKEN"
+          fi
+          echo "::add-mask::$secret"
+          echo "RESOLVED_WEBHOOK_SECRET=$secret" >> "$GITHUB_ENV"
+
       - name: Deploy to Cloudflare
         if: steps.config.outputs.ready == 'true'
         run: |
-          sed -i "s/REPLACE_WITH_KV_NAMESPACE_ID/${KV_NAMESPACE_ID}/" wrangler.toml
+          # KV_NAMESPACE_ID is optional. Without it, wrangler creates the POSTS namespace on the
+          # first deploy and keeps the binding already on the Worker afterwards.
+          if [ -n "$KV_NAMESPACE_ID" ]; then
+            sed -i "/^binding = \"POSTS\"$/a id = \"${KV_NAMESPACE_ID}\"" wrangler.toml
+            grep -q "^id = \"${KV_NAMESPACE_ID}\"$" wrangler.toml || { echo "::error::Could not set the KV namespace id in wrangler.toml"; exit 1; }
+          fi
 
           # The primary channel goes first (CHANNEL_USERNAME applies only to it)
           channels=$(printf '%s\n' "$PROD_CHANNEL_ID" "$TEST_CHANNEL_ID" | sed '/^$/d' | paste -sd, -)
@@ -109,7 +128,7 @@ jobs:
 
           secrets_file="$RUNNER_TEMP/secrets.json"
           trap 'rm -f "$secrets_file"' EXIT
-          jq -n '{BOT_TOKEN: env.BOT_TOKEN, WEBHOOK_SECRET: env.WEBHOOK_SECRET}
+          jq -n '{BOT_TOKEN: env.BOT_TOKEN, WEBHOOK_SECRET: env.RESOLVED_WEBHOOK_SECRET}
                  + (if (env.DEBUG_TOKEN // "") != "" then {DEBUG_TOKEN: env.DEBUG_TOKEN} else {} end)' > "$secrets_file"
 
           npx wrangler deploy "${args[@]}" --secrets-file "$secrets_file"
@@ -117,7 +136,7 @@ jobs:
       - name: Set Telegram webhook
         if: steps.config.outputs.ready == 'true'
         run: |
-          payload=$(jq -n --arg url "${WORKER_URL%/}/telegram" --arg secret "$WEBHOOK_SECRET" \
+          payload=$(jq -n --arg url "${WORKER_URL%/}/telegram" --arg secret "$RESOLVED_WEBHOOK_SECRET" \
             '{url: $url, secret_token: $secret, allowed_updates: ["message","callback_query"], max_connections: 1}')
           response=$(curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
             -H 'content-type: application/json' -d "$payload")

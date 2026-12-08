@@ -6,8 +6,10 @@ Deploying to Cloudflare Workers from scratch takes about 20–30 minutes.
 
 There are two ways to deploy. The Telegram-side setup (steps 2, 3, 4, 6 and 8) is required for both:
 
+- **Entirely in the cloud with GitHub Actions (recommended)**: you only need a browser, the Telegram app and the Cloudflare and GitHub dashboards; nothing runs on your own machine. Every push to `main` deploys, creates the KV namespace on the first run, uploads the secrets and sets the webhook. Follow [step 12](#12-automatic-deployment-with-github-actions) instead of steps 5 and 7.
 - **Manual**: run `wrangler` on your own machine as in steps 5 and 7.
-- **Automatic with GitHub Actions**: once the secrets are set, every push to `main` deploys and resets the webhook. See [step 12](#12-automatic-deployment-with-github-actions). After that you no longer need to run steps 5.4, 5.5 and 7 by hand.
+
+The service itself always runs on Cloudflare; your machine never needs to stay on.
 
 What you get when it's done:
 
@@ -43,13 +45,13 @@ What you get when it's done:
 | A Telegram channel | Public or private |
 | A discussion group | Hosts the channel's comments; can be a newly created supergroup |
 | Cloudflare account | The free plan is enough for a typical channel; see the limits below |
-| Node.js 20 or later | To run `wrangler` |
+| Node.js 20 or later | Manual path only, to run `wrangler`. Not needed with GitHub Actions |
 
 > **Free plan limits**: Workers allow 100,000 requests per day; KV allows 100,000 reads and 1,000 writes per day.
 > Each new post costs 1 write and each comment costs 1 write (the rate-limit record), so **about 1,000 comments + posts per day** is the ceiling.
 > Beyond that, writes fail for the rest of the day and comments cannot be sent; the quota resets at 00:00 UTC. Busy channels should upgrade to Workers Paid (USD 5/month).
 
-Get the project and install dependencies:
+For the manual path, get the project and install dependencies (the GitHub Actions path skips this; fork or push the repo to your own GitHub account instead):
 
 ```bash
 git clone <this repo's URL>
@@ -67,7 +69,7 @@ All commands below are run in the `worker/` directory.
 2. Follow the prompts to enter the bot's display name and username (it must end in `bot`, e.g. `my_comment_bot`).
 3. BotFather replies with a **bot token** that looks like `123456789:AAH...`.
 
-> The bot token is the bot's password. Don't paste it in chats, commit it to git, or put it in `wrangler.toml`. If it leaks, use `/revoke` in BotFather to get a new one, then redo [the secret setup in step 5](#55-set-secrets) and [step 7](#7-set-the-webhook).
+> The bot token is the bot's password. Don't paste it in chats, commit it to git, or put it in `wrangler.toml`. If it leaks, use `/revoke` in BotFather to get a new one, then redo [the secret setup in step 5](#55-set-secrets) and [step 7](#7-set-the-webhook) (with GitHub Actions: update the `BOT_TOKEN` secret and rerun the workflow, see [12.5](#125-ongoing-maintenance)).
 
 Recommended (optional):
 
@@ -114,13 +116,13 @@ The channel ID is a number starting with `-100`. The most reliable way is to ask
 
 1. Make sure the bot is already a channel admin (3.2).
 2. Publish any post in the channel (you can delete it later).
-3. Run (replace `<BOT_TOKEN>` with your token):
+3. Open this URL in a browser (replace `<BOT_TOKEN>` with your token):
 
-   ```bash
-   curl -s "https://api.telegram.org/bot<BOT_TOKEN>/getUpdates" | python3 -m json.tool
+   ```
+   https://api.telegram.org/bot<BOT_TOKEN>/getUpdates
    ```
 
-   (or open that URL in a browser) and find `channel_post.chat.id`:
+   (or run `curl -s "<that URL>" | python3 -m json.tool`) and find `channel_post.chat.id`:
 
    ```json
    "channel_post": {
@@ -131,8 +133,8 @@ The channel ID is a number starting with `-100`. The most reliable way is to ask
 
 `-1001234567890` is your `CHANNEL_ID`.
 
-> `getUpdates` only works while **no webhook is set**. If you already set one, run
-> `curl "https://api.telegram.org/bot<BOT_TOKEN>/deleteWebhook"` first, then go back to step 7 afterwards to set it again.
+> `getUpdates` only works while **no webhook is set**. If you already set one, open
+> `https://api.telegram.org/bot<BOT_TOKEN>/deleteWebhook` first, then set it again afterwards (step 7, or rerun the GitHub Actions workflow).
 
 ---
 
@@ -146,21 +148,13 @@ npx wrangler login
 
 This opens a browser to authorize. In environments without a browser (e.g. CI), use an API token instead: create a token with `Workers Scripts:Edit` and `Workers KV Storage:Edit` permissions and set it as the `CLOUDFLARE_API_TOKEN` environment variable.
 
-### 5.2 Create the KV namespace
+### 5.2 The KV namespace
 
-```bash
-npx wrangler kv namespace create POSTS
-```
+Nothing to do: `[[kv_namespaces]]` in `wrangler.toml` has no `id`, so the first `wrangler deploy` creates a namespace named `telegram-anon-comments-posts` and binds it to the Worker. Later deploys keep the binding already on the Worker, even without an `id` in the file. This is Wrangler's [automatic resource provisioning](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning) (Wrangler 4.45 or later; still in beta).
 
-The output includes:
+On your own machine, Wrangler offers to write the new `id` back into `wrangler.toml`; you can keep or discard that change.
 
-```toml
-[[kv_namespaces]]
-binding = "POSTS"
-id = "0123456789abcdef0123456789abcdef"
-```
-
-Put that `id` into `[[kv_namespaces]]` in `wrangler.toml`, replacing `REPLACE_WITH_KV_NAMESPACE_ID`.
+To use a namespace you already have instead, add its `id` under `binding = "POSTS"`. You can create one on the **Workers KV** page of the Cloudflare dashboard (**Create instance**) or with `npx wrangler kv namespace create POSTS`.
 
 ### 5.3 Fill in the settings
 
@@ -325,7 +319,7 @@ Test in this order:
 
 - [ ] **Button**: publish a text-only post in the channel → the post itself has no button and the comments entry shows as usual; open the comment thread and the first message is the bot's "點下方按鈕即可匿名留言" (Tap the button below to comment anonymously)
 - [ ] **Comment count**: the bot's reply counts as a comment, so new posts show "1 comment"
-- [ ] **ID mapping**: run `npx wrangler kv key list --binding POSTS --remote`; you should see `post:<channelID>:<postID>`
+- [ ] **ID mapping**: in the Cloudflare dashboard, open **Workers KV** → `telegram-anon-comments-posts` → **KV Pairs** (or run `npx wrangler kv key list --binding POSTS --remote`); you should see `post:<channelID>:<postID>`
 - [ ] **Open the Mini App**: tap the button → the comment page opens inside Telegram, with colors matching your Telegram theme
 - [ ] **Send a comment**: leave the nickname empty, type something, send → shows "已送出" (Sent)
 - [ ] **Comment appears**: open the post's comment thread; the bot's comment is there, with a bold "匿名" (Anonymous) on the first line
@@ -379,6 +373,8 @@ The webhook and secrets usually don't need to be reset.
 
 ### Live logs
 
+Cloudflare dashboard → **Workers & Pages** → this Worker → **Logs** (`[observability]` is enabled in `wrangler.toml`). On your own machine you can also run:
+
 ```bash
 npx wrangler tail
 ```
@@ -386,6 +382,8 @@ npx wrangler tail
 The code deliberately does not log comment text or user IDs; you will only see error messages such as `add button failed`, `sendMessage failed`, `admin log failed`.
 
 ### Common KV operations
+
+Keys can be browsed in the Cloudflare dashboard (**Workers KV** → the namespace → **KV Pairs**). The commands below need `wrangler` on your machine or in a [Claude environment](#13-letting-claude-help-debug):
 
 ```bash
 # List all posts open for comments
@@ -413,12 +411,16 @@ Nicknames are not in KV: they live in each user's own Telegram CloudStorage and 
 
 ### Rollback
 
+Cloudflare dashboard → **Workers & Pages** → this Worker → **Deployments** → the version's **⋯** menu → **Rollback** ([docs](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)). Or with `wrangler`:
+
 ```bash
 npx wrangler deployments list   # Find the version to go back to
 npx wrangler rollback <version-id>
 ```
 
 ### Decommissioning
+
+Open `https://api.telegram.org/bot<BOT_TOKEN>/deleteWebhook` to stop receiving updates, then delete the Worker and the KV namespace in the Cloudflare dashboard. Or with `wrangler`:
 
 ```bash
 curl "https://api.telegram.org/bot<BOT_TOKEN>/deleteWebhook"   # Stop receiving updates
@@ -453,7 +455,8 @@ Start with `getWebhookInfo` (step 7) and `npx wrangler tail`; most problems show
 | Log buttons do nothing | `allowed_updates` lacks `callback_query` | Rerun step 7 |
 | "刪除留言" (Delete comment) shows "刪除失敗" (Delete failed) | The bot lacks the "Delete messages" permission in the discussion group | Check 3.3, then press the button again |
 | `/chatid` gets no response | Missing `@<bot_username>`, or webhook not set | Send `/chatid@<bot_username>`; check step 7 |
-| `wrangler deploy` says the KV namespace can't be found | `id` not filled in `wrangler.toml` | Check 5.2 |
+| `wrangler deploy` says the KV namespace can't be found | `KV_NAMESPACE_ID` (or the `id` in `wrangler.toml`) points to a namespace that doesn't exist in this account | Correct it, or remove it to let Wrangler create one (5.2) |
+| The deploy fails while provisioning the KV namespace | The Cloudflare API token lacks `Workers KV Storage: Edit` | Add that permission to the token (12.1) |
 | `getUpdates` returns `Conflict: can't use getUpdates method while webhook is active` | A webhook is already set | `deleteWebhook` first, then set it again afterwards |
 
 ---
@@ -465,7 +468,7 @@ Start with `getWebhookInfo` (step 7) and `npx wrangler tail`; most problems show
 | Trigger | What it does |
 |---|---|
 | Any push or PR | Type checking, tests, frontend build, `wrangler deploy --dry-run` |
-| Push to `main`, or manual run (Actions → CI / Deploy → Run workflow) | After the checks pass: deploy the Worker (including secrets) → set the Telegram webhook → confirm the site and API respond → if `DEBUG_TOKEN` is set, run the [health check](#131-health-check-endpoint) once |
+| Push to `main`, or manual run (Actions → CI / Deploy → Run workflow) | After the checks pass: deploy the Worker (creating the KV namespace on the first run, uploading the secrets) → set the Telegram webhook → confirm the site and API respond → if `DEBUG_TOKEN` is set, run the [health check](#131-health-check-endpoint) once |
 
 If secrets or variables are missing, the deploy job is **skipped** with a warning listing what's missing; it does not fail.
 
@@ -476,9 +479,9 @@ Cloudflare dashboard → avatar at top right → **My Profile** → **API Tokens
 - **Account Resources**: choose your account
 - **Zone Resources**: without a custom domain, **All zones from an account** is fine
 
-Copy the token after creating it (it is shown only once).
+Check that the permission list includes **Workers KV Storage: Edit** (the first deploy uses it to create the KV namespace). Copy the token after creating it (it is shown only once).
 
-The Account ID is on the right side of the **Workers & Pages** page in the Cloudflare dashboard, or run `npx wrangler whoami`.
+The Account ID is on the right side of the **Workers & Pages** page in the Cloudflare dashboard.
 
 ### 12.2 Set GitHub secrets and variables
 
@@ -490,7 +493,7 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**.
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN` | ✅ | The token from 12.1 |
 | `BOT_TOKEN` | ✅ | The bot token from BotFather |
-| `WEBHOOK_SECRET` | ✅ | A random value you generate, `openssl rand -hex 32` |
+| `WEBHOOK_SECRET` | | Random value that Telegram sends with each webhook request. Leave it unset and the workflow derives one from `BOT_TOKEN` (a SHA-256 hex digest). If you set it, use only `A-Z a-z 0-9 _ -`, e.g. from a password manager or `openssl rand -hex 32` |
 | `DEBUG_TOKEN` | | Enables the `/debug/health` health check, `openssl rand -hex 32`. See [step 13](#13-letting-claude-help-debug) |
 
 **Variables** (Variables tab → New repository variable):
@@ -498,7 +501,7 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**.
 | Name | Required | Value | Maps to |
 |---|---|---|---|
 | `CLOUDFLARE_ACCOUNT_ID` | ✅ | Cloudflare account ID | |
-| `KV_NAMESPACE_ID` | ✅ | The id printed by `npx wrangler kv namespace create POSTS` | Replaces `REPLACE_WITH_KV_NAMESPACE_ID` in `wrangler.toml` |
+| `KV_NAMESPACE_ID` | | Leave unset to have the first deploy create the namespace (see [5.2](#52-the-kv-namespace)). Set it to use an existing namespace; **if you already deploy with it, keep it** | Added as the `id` in `wrangler.toml` |
 | `WORKER_URL` | ✅ | Worker URL, e.g. `https://telegram-anon-comments.<subdomain>.workers.dev` | Used to set the webhook and to check |
 | `PROD_CHANNEL_ID` | ✅ | Production channel ID (starts with `-100`), the primary channel | Forms `CHANNEL_ID` |
 | `TEST_CHANNEL_ID` | | Test channel ID | Forms `CHANNEL_ID` |
@@ -515,14 +518,15 @@ Variables in the `[vars]` column override the defaults in `wrangler.toml` at dep
 
 ### 12.3 Order for the first deploy
 
-`WORKER_URL` and `MINI_APP_LINK` depend on each other (the Mini App needs the Worker URL). Suggested order:
+Every step happens in a browser or the Telegram app. `WORKER_URL` and `MINI_APP_LINK` depend on each other (the Mini App needs the Worker URL). Suggested order:
 
-1. Do 5.1 and 5.2 by hand (log in, create KV) to get `KV_NAMESPACE_ID`.
-2. The Worker URL always has the form `https://telegram-anon-comments.<your workers.dev subdomain>.workers.dev` (the subdomain is shown on the Workers & Pages page in the Cloudflare dashboard), so fill in `WORKER_URL` first.
-3. Create the Mini App as in step 6 with the same URL as the Web App URL, and get `MINI_APP_LINK`.
-4. Fill in all secrets and variables from 12.2.
-5. Actions → **CI / Deploy** → **Run workflow** (choose `main`).
-6. Go through the checklist in step 9.
+1. Do steps 2–4 in Telegram (bot, channel and group setup, channel ID).
+2. Create the Cloudflare API token (12.1) and note the Account ID.
+3. The Worker URL always has the form `https://telegram-anon-comments.<your workers.dev subdomain>.workers.dev` (the subdomain is shown on the Workers & Pages page in the Cloudflare dashboard), so fill in `WORKER_URL` first.
+4. Create the Mini App as in step 6 with the same URL as the Web App URL, and get `MINI_APP_LINK`.
+5. Fill in the secrets and variables from 12.2. `KV_NAMESPACE_ID` and `WEBHOOK_SECRET` can stay unset.
+6. Actions → **CI / Deploy** → **Run workflow** (choose `main`). The first run creates the KV namespace, uploads the secrets and sets the webhook.
+7. Go through the checklist in step 9.
 
 ### 12.4 Test channel
 
@@ -542,8 +546,8 @@ Note:
 ### 12.5 Ongoing maintenance
 
 - **Changing settings** (e.g. `ADMIN_CHAT_ID`): change the GitHub variable → run the workflow manually once.
-- **Changing the bot token**: change the `BOT_TOKEN` secret → run the workflow manually once (it re-uploads the secret and resets the webhook).
-- **Removing `DEBUG_TOKEN`**: deleting the GitHub secret does not delete the secret on Cloudflare; also run `npx wrangler secret delete DEBUG_TOKEN`.
+- **Changing the bot token**: change the `BOT_TOKEN` secret → run the workflow manually once (it re-uploads the secret and resets the webhook; a derived `WEBHOOK_SECRET` changes with it).
+- **Removing `DEBUG_TOKEN`**: deleting the GitHub secret does not delete the secret on Cloudflare; also delete it in the Cloudflare dashboard (this Worker → **Settings** → **Variables and Secrets**, [docs](https://developers.cloudflare.com/workers/configuration/secrets/)) or run `npx wrangler secret delete DEBUG_TOKEN`.
 - **Removing a variable**: the next deploy reverts it to the `wrangler.toml` default.
 
 ---

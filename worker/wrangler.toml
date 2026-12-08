@@ -19,9 +19,11 @@ enabled = true
   [observability.logs]
   invocation_logs = false
 
+# No id: on the first `wrangler deploy`, Wrangler creates the namespace "telegram-anon-comments-posts"
+# and binds it; later deploys keep the binding already on the Worker. To use an existing namespace,
+# add `id = "<namespace id>"` here, or set the KV_NAMESPACE_ID variable for GitHub Actions.
 [[kv_namespaces]]
 binding = "POSTS"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
 
 [vars]
 # Channels served (numeric IDs starting with -100). Separate multiple channels with commas, e.g. production + test: "-100111,-100222"
@@ -46,7 +48,7 @@ RATE_LIMIT_SECONDS = "30"
 # How long initData stays valid (seconds)
 INIT_DATA_MAX_AGE = "86400"
 
-# Secrets (set with `wrangler secret put`, never written here):
+# Secrets (uploaded by GitHub Actions, or set with `wrangler secret put`; never written here):
 #   BOT_TOKEN
-#   WEBHOOK_SECRET
+#   WEBHOOK_SECRET (GitHub Actions derives it from BOT_TOKEN when the secret is not set)
 #   DEBUG_TOKEN (optional, enables GET /debug/health)
