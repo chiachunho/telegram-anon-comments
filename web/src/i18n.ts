@@ -22,11 +22,8 @@ const zhTW = {
   blockedTitle: "你已無法在此頻道留言",
   networkError: "網路連線失敗，請稍後再試",
   serverError: "伺服器錯誤",
-  nicknameHelpSet: (nick: string, tag: string) =>
-    `留言會顯示為「${nick} #${tag}」。#${tag} 是你專屬的代碼，別人無法冒用同一個暱稱。`,
-  nicknameHelpEmpty: (anonymousName: string) => `不填就顯示為「${anonymousName}」，你的每則留言彼此無法被串在一起。`,
-  captionAdminCanSee: "留言由 bot 代為發出、不會公開你的帳號，但頻道管理員可看到留言者身分以處理濫用。",
-  caption: "留言由 bot 代為發出，不會公開你的帳號。",
+  captionAdminCanSee: "由 bot 代發，不公開帳號；管理員可查看留言者以處理濫用。",
+  caption: "由 bot 代發，不公開帳號。",
   openFromTelegramTitle: "請從 Telegram 開啟",
   openFromTelegram: "請從頻道貼文留言區的「匿名留言」按鈕開啟。",
 };
@@ -52,13 +49,8 @@ const en: UiMessages = {
   blockedTitle: "You can no longer comment in this channel",
   networkError: "Network error. Please try again later",
   serverError: "Server error",
-  nicknameHelpSet: (nick, tag) =>
-    `Your comment will show as “${nick} #${tag}”. #${tag} is your own code, so nobody else can use the same nickname as you.`,
-  nicknameHelpEmpty: (anonymousName) =>
-    `Leave it empty to show as “${anonymousName}”; your comments then can't be linked to each other.`,
-  captionAdminCanSee:
-    "The bot posts your comment without showing your account, but the channel admins can see who wrote it to deal with abuse.",
-  caption: "The bot posts your comment without showing your account.",
+  captionAdminCanSee: "Posted by the bot, account hidden. Admins can see who wrote it to handle abuse.",
+  caption: "Posted by the bot, account hidden.",
   openFromTelegramTitle: "Open from Telegram",
   openFromTelegram: "Open this from the “Comment anonymously” button in a channel post's comments.",
 };

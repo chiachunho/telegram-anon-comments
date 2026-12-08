@@ -49,6 +49,8 @@ interface TelegramWebApp {
   /** Unverified copy of initData; only used for display choices such as the language, never for anything trusted */
   initDataUnsafe?: { user?: WebAppUser };
   colorScheme: "light" | "dark";
+  /** e.g. "ios", "android", "tdesktop", "macos", "weba" */
+  platform?: string;
   themeParams: ThemeParams;
   /** May be missing in older Telegram versions */
   MainButton?: BottomButton;

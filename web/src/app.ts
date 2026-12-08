@@ -24,7 +24,6 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T {
 const ui = {
   nickname: el<HTMLInputElement>("nickname"),
   tag: el("tag"),
-  nicknameHelp: el("nickname-help"),
   text: el<HTMLTextAreaElement>("text"),
   counter: el("counter"),
   postLink: el<HTMLAnchorElement>("post-link"),
@@ -162,7 +161,6 @@ function start(tg: TelegramWebApp) {
     }
     const nick = currentNickname();
     ui.tag.hidden = !nick;
-    ui.nicknameHelp.textContent = nick ? t.nicknameHelpSet(nick, state.tag) : t.nicknameHelpEmpty(state.anonymousName);
   }
 
   function updateButton() {
@@ -239,6 +237,11 @@ function start(tg: TelegramWebApp) {
 
   async function init() {
     tg.ready();
+    // On iOS the MainButton floats over the bottom of the web view (seen in compact mode),
+    // so reserve room for it or it covers the last rows of the form
+    if (tg.MainButton && tg.platform === "ios") {
+      document.documentElement.style.setProperty("--bottom-reserve", "88px");
+    }
     // No tg.expand(): the link opens in compact (half-height) mode and expanding would undo it
     applyTheme();
     tg.onEvent?.("themeChanged", applyTheme);
