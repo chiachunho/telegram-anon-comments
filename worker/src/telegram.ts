@@ -12,6 +12,7 @@ export interface Chat {
   id: number;
   type: string;
   username?: string;
+  title?: string;
 }
 
 export interface User {
@@ -38,6 +39,9 @@ export interface Message {
   entities?: MessageEntity[];
   sender_chat?: Chat;
   text?: string;
+  caption?: string;
+  /** In a discussion group: the comment thread this message belongs to */
+  message_thread_id?: number;
   media_group_id?: string;
   is_automatic_forward?: boolean;
   forward_origin?: { type: string; chat?: Chat; message_id?: number };

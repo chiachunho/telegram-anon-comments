@@ -173,6 +173,8 @@ Edit `[vars]` in `wrangler.toml`:
 | `MAX_LENGTH` | | Maximum comment length (in characters; an emoji counts as one) | `1000` |
 | `RATE_LIMIT_SECONDS` | | Minimum interval between two comments by the same person (seconds) | `30` |
 | `INIT_DATA_MAX_AGE` | | How long after opening the Mini App a comment can still be sent (seconds). After that, reopen it | `86400` |
+| `REPLY_NOTIFICATIONS` | | `off` hides the "有人回覆時私訊通知我" (DM me when someone replies) checkbox and sends no reply notifications. Anything else leaves them on. When a commenter ticks it, KV keeps an encrypted record linking that comment to their account (see the README's anonymity section) | on (default) / `off` |
+| `REPLY_NOTIFY_RETENTION_DAYS` | | Days that record is kept; replies after that send no notification. Empty or invalid uses 30. `0` keeps records with no expiry. Fractions work, but Cloudflare KV can't expire anything sooner than 60 seconds | `30` (default) |
 
 ### 5.4 First deploy
 
@@ -509,7 +511,7 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**.
 | `MINI_APP_LINK` | ✅ | `https://t.me/<bot>/<app>` | `[vars]` |
 | `CHANNEL_USERNAME` | | Public channel username | `[vars]` |
 | `ADMIN_CHAT_ID` | | Admin log group ID | `[vars]` |
-| `DEFAULT_LOCALE`, `BUTTON_TEXT`, `ANONYMOUS_NAME`, `RESERVED_NICKNAMES`, `MAX_LENGTH`, `RATE_LIMIT_SECONDS`, `INIT_DATA_MAX_AGE` | | See [5.3](#53-fill-in-the-settings) | `[vars]` |
+| `DEFAULT_LOCALE`, `BUTTON_TEXT`, `ANONYMOUS_NAME`, `RESERVED_NICKNAMES`, `MAX_LENGTH`, `RATE_LIMIT_SECONDS`, `INIT_DATA_MAX_AGE`, `REPLY_NOTIFICATIONS`, `REPLY_NOTIFY_RETENTION_DAYS` | | See [5.3](#53-fill-in-the-settings) | `[vars]` |
 
 At deploy time `CHANNEL_ID` = `PROD_CHANNEL_ID,TEST_CHANNEL_ID` (unset ones are skipped), so **one Worker and one bot serve both channels**: both comment threads get the button and both accept comments. If neither is set, it falls back to the old `CHANNEL_ID` variable.
 

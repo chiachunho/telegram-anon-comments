@@ -11,8 +11,11 @@ export class MemoryKV {
   async get(key: string) {
     return this.store.get(key) ?? null;
   }
-  async put(key: string, value: string) {
+  /** expirationTtl of the last put of each key */
+  ttls = new Map<string, number | undefined>();
+  async put(key: string, value: string, options?: { expirationTtl?: number }) {
     this.store.set(key, value);
+    this.ttls.set(key, options?.expirationTtl);
   }
   async delete(key: string) {
     this.store.delete(key);

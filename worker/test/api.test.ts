@@ -34,6 +34,7 @@ describe("GET /api/post", () => {
       anonymousName: "匿名",
       adminCanSee: false,
       defaultLocale: "zh-TW",
+      replyNotifications: true,
     });
   });
 

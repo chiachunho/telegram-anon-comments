@@ -24,6 +24,7 @@ Mini App（web/）── Authorization: tma <initData> ──▶ Worker /api/com
 - 網頁與 API 由同一個 Cloudflare Worker 提供（Workers Static Assets），不用處理 CORS。
 - 留言者可以設定**暱稱**，顯示為粗體的 `暱稱 #3F2A`。`#3F2A` 由帳號算出、每人固定，別人無法冒用同一個暱稱；不填則顯示「匿名」，每則留言彼此無法串連。
 - 選用的**管理員記錄群組**（`ADMIN_CHAT_ID`）：每則留言都會在這裡記錄真實帳號，並提供「刪除留言」「封鎖此人」按鈕。
+- **回覆通知（自願勾選）。** 留言者送出前可以勾選「有人回覆時私訊通知我」。之後有人在討論群組回覆這則留言，bot 會私訊他，附上回覆內容和「查看回覆」按鈕。勾選時會向 Telegram 請求允許 bot 傳訊息給他。只有直接回覆這則留言才算。設定 `REPLY_NOTIFICATIONS = "off"` 可關閉此功能。
 - Mini App 的配色跟著使用者的 Telegram 主題（含深色模式）。
 - **繁體中文與英文。** Mini App 和它的錯誤訊息依每個人顯示：先看使用者在右上角選的語言（存在 Telegram CloudStorage，換裝置也跟著），沒有就看裝置／瀏覽器語言，再來是 Telegram App 語言，最後是 `DEFAULT_LOCALE`。所有人看到同一份的文字（留言區的按鈕與提示、匿名名稱、管理員記錄）用 `DEFAULT_LOCALE`（預設 `zh-TW`）。
 
@@ -39,6 +40,7 @@ worker/   Cloudflare Worker（TypeScript）
   src/nickname.ts  暱稱驗證與顯示
   src/i18n.ts      Worker 各語言的文字，以及要用哪個語言
   src/identity.ts  由使用者 ID 衍生的 hash 與代碼
+  src/replyNotify.ts  回覆通知：自願勾選的記錄與私訊
   src/initData.ts  Mini App initData 驗證
   src/debug.ts     GET /debug/health 健康檢查（需 DEBUG_TOKEN）
   test/            vitest 測試
@@ -84,6 +86,7 @@ push 到 `main` 會由 GitHub Actions 自動部署（`.github/workflows/ci.yml`�
 - 留言只對 Telegram **其他使用者**匿名。
   - **沒設定 `ADMIN_CHAT_ID`**：Worker 不記錄留言者身分，KV 只存使用者 ID 的 HMAC（限流、封鎖用）。
   - **有設定 `ADMIN_CHAT_ID`**：每則留言的真實帳號會留在管理員記錄群組，Mini App 會明確告知使用者「頻道管理員可看到留言者身分」。
+  - **回覆通知**：留言者勾選後，KV 會保存「這則留言 → 他的使用者 ID」的對應，bot 才能私訊他。這筆記錄以 `BOT_TOKEN` 衍生的金鑰加密，只拿到 KV 資料的人讀不出來，但持有 `BOT_TOKEN` 的人（部署者）可以。記錄在 `REPLY_NOTIFY_RETENTION_DAYS` 天後到期（預設 30 天；設 `0` 則不到期），在管理員記錄群組刪除該留言，或私訊因對方封鎖 bot 而失敗時也會提早刪除。到期後再有人回覆就不會通知。勾選時 Mini App 會在送出按鈕下方說明這點。沒勾選的留言不會留下這種記錄。
   - 部署者仍可修改程式記錄身分，讀者需信任部署者。
 - 暱稱的 `#代碼` 是 `HMAC(BOT_TOKEN, 使用者 ID)` 的前 4 碼，無法反推出帳號。有暱稱的留言可以被串在一起，這是暱稱的用意；不想被串連的人可以不填。
 - 暱稱**不存在伺服器**：存在使用者自己的 Telegram CloudStorage（跟著帳號同步到所有裝置），每次留言時由 Mini App 帶上，伺服器只驗證、不保存。舊版 Telegram 不支援 CloudStorage 時退回該裝置的 localStorage。

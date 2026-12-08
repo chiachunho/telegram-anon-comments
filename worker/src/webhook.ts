@@ -3,6 +3,7 @@ import { InlineKeyboardButton, Message, Telegram, Update } from "./telegram";
 import { timingSafeEqual } from "./crypto";
 import { handleCallback } from "./admin";
 import { sharedMessages } from "./i18n";
+import { notifyReply } from "./replyNotify";
 
 export async function handleWebhook(request: Request, env: Env, tg: Telegram): Promise<Response> {
   const secret = request.headers.get("x-telegram-bot-api-secret-token") ?? "";
@@ -96,6 +97,8 @@ async function onGroupMessage(msg: Message, env: Env, tg: Telegram) {
     await replyWithButton(msg, target, env, tg);
     return;
   }
+
+  if (msg.reply_to_message) await notifyReply(msg, env, tg);
 
   if (msg.text && /^\/enable(@\w+)?(\s|$)/.test(msg.text)) {
     await onEnableCommand(msg, env, tg);

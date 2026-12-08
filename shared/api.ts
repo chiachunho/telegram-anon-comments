@@ -35,12 +35,16 @@ export interface PostInfo {
   adminCanSee: boolean;
   /** The deployment's DEFAULT_LOCALE; the Mini App uses it when neither the device nor Telegram language is supported */
   defaultLocale: Locale;
+  /** Whether the Mini App may offer "DM me when someone replies" (REPLY_NOTIFICATIONS isn't "off") */
+  replyNotifications: boolean;
 }
 
 /** Body of POST /api/comment */
 export interface CommentRequest {
   text: string;
   nickname?: string;
+  /** Send the commenter a private message when someone replies to this comment; off unless true */
+  notifyReplies?: boolean;
 }
 
 /** Successful POST /api/comment */
@@ -52,4 +56,6 @@ export interface CommentResult {
   author: string;
   /** Nickname as normalized by the server (empty string = anonymous); the Mini App saves it back to CloudStorage */
   nickname: string;
+  /** Whether reply notifications were turned on for this comment */
+  notifyReplies: boolean;
 }

@@ -35,6 +35,8 @@ const ui = {
   back: el<HTMLButtonElement>("back"),
   again: el<HTMLButtonElement>("again"),
   lang: el<HTMLSelectElement>("lang"),
+  notifyRow: el("notify-row"),
+  notify: el<HTMLInputElement>("notify"),
 };
 
 const NICKNAME_KEY = "nickname";
@@ -49,6 +51,10 @@ const state = {
   /** Nickname last saved to CloudStorage; not rewritten if unchanged */
   savedNickname: "",
   adminCanSee: false,
+  /** The deployment offers reply notifications (REPLY_NOTIFICATIONS isn't "off") */
+  replyNotifications: false,
+  /** The user has allowed the bot to message them, from initData or the requestWriteAccess popup */
+  canDm: false,
   locale: "zh-TW" as Locale,
   localeSource: "fallback" as LocaleSource,
   /** How to redraw the error view in another language; API messages need a new request, see onLocaleChange */
@@ -186,7 +192,11 @@ function start(tg: TelegramWebApp) {
     tg.MainButton?.showProgress(false);
     updateButton();
     try {
-      const body: CommentRequest = { text: ui.text.value, nickname: currentNickname() };
+      const body: CommentRequest = {
+        text: ui.text.value,
+        nickname: currentNickname(),
+        notifyReplies: !ui.notifyRow.hidden && ui.notify.checked && state.canDm,
+      };
       const result = await api<CommentResult>("/api/comment", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -201,6 +211,9 @@ function start(tg: TelegramWebApp) {
       ui.nickname.value = result.nickname;
       updateNickname();
       ui.text.value = "";
+      // Notifications are opt-in for each comment
+      ui.notify.checked = false;
+      renderCaption();
       // After sending, take the user to this post's comment thread and close the Mini App.
       // The "已送出" (Sent) screen only shows when close() has no effect (e.g. opened in a browser)
       show("done");
@@ -260,6 +273,8 @@ function start(tg: TelegramWebApp) {
         ui.text.focus();
       }
     });
+    state.canDm = tg.initDataUnsafe?.user?.allows_write_to_pm === true;
+    ui.notify.addEventListener("change", onNotifyChange);
     ui.back.addEventListener("click", openPost);
     ui.again.addEventListener("click", () => show("form"));
     ui.postLink.addEventListener("click", (e) => {
@@ -278,7 +293,31 @@ function start(tg: TelegramWebApp) {
   }
 
   function renderCaption() {
-    ui.caption.textContent = state.adminCanSee ? t.captionAdminCanSee : t.caption;
+    const base = state.adminCanSee ? t.captionAdminCanSee : t.caption;
+    ui.caption.textContent = ui.notify.checked && !ui.notifyRow.hidden ? `${base} ${t.captionNotify}` : base;
+  }
+
+  /** Offer the checkbox when the deployment allows it and the bot already may, or can ask to, message the user */
+  function setupNotify() {
+    const canAsk = typeof tg.requestWriteAccess === "function" && (!tg.isVersionAtLeast || tg.isVersionAtLeast("6.9"));
+    ui.notifyRow.hidden = !(state.replyNotifications && (state.canDm || canAsk));
+    ui.notify.checked = false;
+  }
+
+  /** Ticking the box asks for permission to message the user first, if they haven't given it */
+  function onNotifyChange() {
+    if (ui.notify.checked && !state.canDm) {
+      tg.requestWriteAccess?.((granted) => {
+        if (granted) {
+          state.canDm = true;
+        } else {
+          ui.notify.checked = false;
+          tg.showAlert(t.notifyDenied);
+        }
+        renderCaption();
+      });
+    }
+    renderCaption();
   }
 
   async function load() {
@@ -292,6 +331,8 @@ function start(tg: TelegramWebApp) {
       state.anonymousName = data.anonymousName;
       state.nicknameMax = data.nicknameMax;
       state.adminCanSee = data.adminCanSee;
+      state.replyNotifications = data.replyNotifications;
+      setupNotify();
       // Neither the device nor Telegram language is supported: use the deployment's default
       if (state.localeSource === "fallback" && data.defaultLocale !== state.locale) setLocale(data.defaultLocale, "fallback");
       // The real length is counted in characters by updateNickname; this only leaves room for emoji (two UTF-16 units each)

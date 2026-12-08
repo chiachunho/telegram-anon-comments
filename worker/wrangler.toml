@@ -52,6 +52,11 @@ MAX_LENGTH = "1000"
 RATE_LIMIT_SECONDS = "30"
 # How long initData stays valid (seconds)
 INIT_DATA_MAX_AGE = "86400"
+# "off" turns off private messages to commenters when someone replies to their comment.
+# Otherwise commenters can opt in per comment; KV then keeps an encrypted comment → user ID record.
+REPLY_NOTIFICATIONS = ""
+# Days that record is kept (empty = 30, "0" = no expiry)
+REPLY_NOTIFY_RETENTION_DAYS = ""
 
 # Secrets (uploaded by GitHub Actions, or set with `wrangler secret put`; never written here):
 #   BOT_TOKEN
