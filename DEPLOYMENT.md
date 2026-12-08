@@ -152,7 +152,7 @@ This opens a browser to authorize. In environments without a browser (e.g. CI), 
 
 Nothing to do: `[[kv_namespaces]]` in `wrangler.toml` has no `id`, so the first `wrangler deploy` creates a namespace named `telegram-anon-comments-posts` and binds it to the Worker. Later deploys keep the binding already on the Worker, even without an `id` in the file. This is Wrangler's [automatic resource provisioning](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning) (Wrangler 4.45 or later; still in beta).
 
-On your own machine, Wrangler offers to write the new `id` back into `wrangler.toml`; you can keep or discard that change.
+On your own machine, Wrangler offers to write the new `id` back into `wrangler.toml`; you can keep or discard that change. GitHub Actions doesn't write it anywhere. Instead, when `KV_NAMESPACE_ID` is unset, each deploy looks up the namespace named `telegram-anon-comments-posts` through the Cloudflare API and pins its `id`, so the same namespace is used even if the Worker is deleted and recreated. The run's summary page shows the `id`.
 
 To use a namespace you already have instead, add its `id` under `binding = "POSTS"`. You can create one on the **Workers KV** page of the Cloudflare dashboard (**Create instance**) or with `npx wrangler kv namespace create POSTS`.
 
@@ -501,7 +501,7 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**.
 | Name | Required | Value | Maps to |
 |---|---|---|---|
 | `CLOUDFLARE_ACCOUNT_ID` | ✅ | Cloudflare account ID | |
-| `KV_NAMESPACE_ID` | | Leave unset to have the first deploy create the namespace (see [5.2](#52-the-kv-namespace)). Set it to use an existing namespace; **if you already deploy with it, keep it** | Added as the `id` in `wrangler.toml` |
+| `KV_NAMESPACE_ID` | | Leave unset to have the first deploy create `telegram-anon-comments-posts` and later deploys find it by name (see [5.2](#52-the-kv-namespace)). Set it to use a namespace with another name; **if you already deploy with it, keep it** | Added as the `id` in `wrangler.toml` |
 | `WORKER_URL` | ✅ | Worker URL, e.g. `https://telegram-anon-comments.<subdomain>.workers.dev` | Used to set the webhook and to check |
 | `PROD_CHANNEL_ID` | ✅ | Production channel ID (starts with `-100`), the primary channel | Forms `CHANNEL_ID` |
 | `TEST_CHANNEL_ID` | | Test channel ID | Forms `CHANNEL_ID` |

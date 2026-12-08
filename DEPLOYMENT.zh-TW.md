@@ -150,7 +150,7 @@ npx wrangler login
 
 不用做任何事：`wrangler.toml` 的 `[[kv_namespaces]]` 沒有 `id`，第一次 `wrangler deploy` 會自動建立名為 `telegram-anon-comments-posts` 的 namespace 並綁到 Worker。之後的部署會沿用 Worker 上已有的 binding，檔案裡沒有 `id` 也一樣。這是 Wrangler 的[自動建立資源](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning)功能（Wrangler 4.45 以上，目前仍是 beta）。
 
-在自己電腦上執行時，Wrangler 會把新的 `id` 寫回 `wrangler.toml`，要保留或捨棄這個變更都可以。
+在自己電腦上執行時，Wrangler 會把新的 `id` 寫回 `wrangler.toml`，要保留或捨棄這個變更都可以。GitHub Actions 不會把它寫到任何地方；沒設 `KV_NAMESPACE_ID` 時，每次部署都會透過 Cloudflare API 找名為 `telegram-anon-comments-posts` 的 namespace 並固定使用它的 `id`，所以就算 Worker 被刪掉重建，也會接回同一個 namespace。這個 `id` 會顯示在該次執行的 summary 頁面。
 
 想改用已經存在的 namespace，就在 `binding = "POSTS"` 下面加上它的 `id`。可以在 Cloudflare 後台的 **Workers KV** 頁面建立（**Create instance**），或執行 `npx wrangler kv namespace create POSTS`。
 
@@ -499,7 +499,7 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**。
 | 名稱 | 必填 | 值 | 對應 |
 |---|---|---|---|
 | `CLOUDFLARE_ACCOUNT_ID` | ✅ | Cloudflare 帳號 ID | |
-| `KV_NAMESPACE_ID` | | 不設的話第一次部署會自動建立 namespace（見 [5.2](#52-kv-namespace)）。要用既有的 namespace 才設；**已經用它部署的話請保留** | 加到 `wrangler.toml` 當作 `id` |
+| `KV_NAMESPACE_ID` | | 不設的話第一次部署會建立 `telegram-anon-comments-posts`，之後的部署會依名稱找到它（見 [5.2](#52-kv-namespace)）。要用其他名稱的 namespace 才設；**已經用它部署的話請保留** | 加到 `wrangler.toml` 當作 `id` |
 | `WORKER_URL` | ✅ | Worker 網址，例如 `https://telegram-anon-comments.<子網域>.workers.dev` | 用來設定 webhook 和檢查 |
 | `PROD_CHANNEL_ID` | ✅ | 正式頻道 ID（`-100` 開頭），主要頻道 | 組成 `CHANNEL_ID` |
 | `TEST_CHANNEL_ID` | | 測試頻道 ID | 組成 `CHANNEL_ID` |

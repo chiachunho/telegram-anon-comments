@@ -105,14 +105,28 @@ jobs:
           echo "::add-mask::$secret"
           echo "RESOLVED_WEBHOOK_SECRET=$secret" >> "$GITHUB_ENV"
 
+      # KV_NAMESPACE_ID is optional. Without it, look up the namespace wrangler auto-provisions
+      # for the POSTS binding by its title, so a deploy always pins the same namespace even if the
+      # Worker (and its binding) was deleted. If none exists yet, wrangler creates it during deploy.
+      - name: Resolve KV namespace
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          id="$KV_NAMESPACE_ID"
+          if [ -z "$id" ]; then
+            id=$(../.github/scripts/find-kv-namespace.sh "$KV_AUTO_TITLE")
+            if [ -n "$id" ]; then echo "Found KV namespace \"$KV_AUTO_TITLE\": $id"; else echo "No KV namespace \"$KV_AUTO_TITLE\" yet; wrangler will create it"; fi
+          fi
+          echo "RESOLVED_KV_NAMESPACE_ID=$id" >> "$GITHUB_ENV"
+        env:
+          # Wrangler names auto-provisioned resources "<worker name>-<binding name>"
+          KV_AUTO_TITLE: telegram-anon-comments-posts
+
       - name: Deploy to Cloudflare
         if: steps.config.outputs.ready == 'true'
         run: |
-          # KV_NAMESPACE_ID is optional. Without it, wrangler creates the POSTS namespace on the
-          # first deploy and keeps the binding already on the Worker afterwards.
-          if [ -n "$KV_NAMESPACE_ID" ]; then
-            sed -i "/^binding = \"POSTS\"$/a id = \"${KV_NAMESPACE_ID}\"" wrangler.toml
-            grep -q "^id = \"${KV_NAMESPACE_ID}\"$" wrangler.toml || { echo "::error::Could not set the KV namespace id in wrangler.toml"; exit 1; }
+          if [ -n "$RESOLVED_KV_NAMESPACE_ID" ]; then
+            sed -i "/^binding = \"POSTS\"$/a id = \"${RESOLVED_KV_NAMESPACE_ID}\"" wrangler.toml
+            grep -q "^id = \"${RESOLVED_KV_NAMESPACE_ID}\"$" wrangler.toml || { echo "::error::Could not set the KV namespace id in wrangler.toml"; exit 1; }
           fi
 
           # The primary channel goes first (CHANNEL_USERNAME applies only to it)
@@ -132,6 +146,22 @@ jobs:
                  + (if (env.DEBUG_TOKEN // "") != "" then {DEBUG_TOKEN: env.DEBUG_TOKEN} else {} end)' > "$secrets_file"
 
           npx wrangler deploy "${args[@]}" --secrets-file "$secrets_file"
+
+      - name: Report KV namespace
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          id="$RESOLVED_KV_NAMESPACE_ID"
+          if [ -z "$id" ]; then id=$(../.github/scripts/find-kv-namespace.sh "telegram-anon-comments-posts" || true); fi
+          echo "KV namespace for POSTS: ${id:-unknown}"
+          {
+            echo "### KV namespace"
+            echo
+            echo "POSTS is bound to \`${id:-unknown}\`."
+            if [ -z "$KV_NAMESPACE_ID" ] && [ -n "$id" ]; then
+              echo
+              echo "Optional: set the \`KV_NAMESPACE_ID\` repository variable to this value to pin it explicitly."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set Telegram webhook
         if: steps.config.outputs.ready == 'true'
