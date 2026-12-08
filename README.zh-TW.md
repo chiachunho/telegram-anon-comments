@@ -34,6 +34,7 @@ worker/   Cloudflare Worker（TypeScript）
   src/webhook.ts   Telegram webhook：記錄 ID 對應、在留言區放按鈕、/enable
   src/api.ts       /api/post、/api/comment
   src/admin.ts     管理員記錄群組：記錄、刪除留言、封鎖
+  src/membership.ts  套用 Telegram 的限制（群組封鎖／禁言、私人頻道訂閱）
   src/nickname.ts  暱稱驗證與顯示
   src/identity.ts  由使用者 ID 衍生的 hash 與代碼
   src/initData.ts  Mini App initData 驗證
@@ -84,6 +85,7 @@ push 到 `main` 會由 GitHub Actions 自動部署（`.github/workflows/ci.yml`�
 - 留言內容以純文字送出：不設 `parse_mode`，名稱的粗體用 `entities` 指定位置，留言裡的 `*`、`<b>` 等符號不會變成格式。也關閉了連結預覽。
 - 限流：同一人 `RATE_LIMIT_SECONDS` 秒內只能留一則。
 - 管理員可在記錄群組刪除留言、封鎖或解除封鎖；被封鎖的人打開 Mini App 會看到無法留言的說明。
+- 雖然留言由 bot 發出，Telegram 本身的限制仍然有效：每次留言前，Worker 會向 Telegram（`getChatMember`）確認這個人是否在討論群組被封鎖或禁言、是否需要先加入群組（群組設定為「需加入才能發言」時），以及**私人頻道**的話是否仍是訂閱者。任一項不符就拒絕留言；Telegram 無法回應時也會拒絕。
 
 ## 開發
 

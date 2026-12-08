@@ -11,6 +11,7 @@ export type ApiErrorCode =
   | "no_post"
   | "not_found"
   | "blocked"
+  | "not_member"
   | "bad_request"
   | "empty"
   | "too_long"

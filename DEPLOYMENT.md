@@ -341,6 +341,7 @@ If you set up the admin log group, also test:
 - [ ] **Notice text**: the note under the Mini App's send button says channel admins can see who commented
 - [ ] **Delete**: press "刪除留言" (Delete comment) → the comment disappears from the discussion group and the log entry gets "已由 某某 刪除留言" (Comment deleted by Someone)
 - [ ] **Ban**: press "封鎖此人" (Ban this user) → opening the Mini App with that account shows "你已無法在此頻道留言" (You can no longer comment in this channel); after "解除封鎖" (Unban) it works again
+- [ ] **Telegram restrictions**: mute or ban a test account in the discussion group → opening the Mini App with it shows "你已無法在此頻道留言" (You can no longer comment in this channel). For a private channel, an account that left the channel can no longer comment either
 
 If everything passes, you're done. You can delete the test post from step 4.
 
