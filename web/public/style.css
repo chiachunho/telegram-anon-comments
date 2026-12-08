@@ -27,7 +27,18 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
 body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
-main { padding: 16px; max-width: 640px; margin: 0 auto; }
+/*
+ * Fill the visible Mini App area (it is only half the screen in compact mode) so the textarea
+ * shrinks to fit. --tg-viewport-stable-height comes from telegram-web-app.js; the bottom padding
+ * keeps the last rows clear of Telegram UI that overlaps the web view.
+ */
+main {
+  display: flex; flex-direction: column;
+  min-height: var(--tg-viewport-stable-height, 100vh);
+  max-width: 640px; margin: 0 auto;
+  padding: 16px 16px calc(16px + max(var(--tg-content-safe-area-inset-bottom, 0px), var(--bottom-reserve, 0px), env(safe-area-inset-bottom, 0px)));
+}
+#form:not([hidden]) { flex: 1; display: flex; flex-direction: column; }
 h1 { font-size: 22px; margin: 4px 0 12px; }
 .muted { color: var(--hint); font-size: 14px; margin: 0 0 12px; }
 a { color: var(--link); text-decoration: none; font-size: 14px; }
@@ -43,10 +54,10 @@ label { display: block; font-size: 14px; font-weight: 500; color: var(--subtitle
 }
 .field input::placeholder { color: var(--hint); }
 .tag { color: var(--hint); font-size: 14px; font-weight: 500; }
-.help { margin: 6px 0 16px; color: var(--hint); font-size: 13px; line-height: 1.5; }
-.caption { margin: 20px 0 0; color: var(--hint); font-size: 12px; line-height: 1.5; text-align: center; }
+.help { margin: 6px 0 12px; color: var(--hint); font-size: 13px; line-height: 1.5; }
+.caption { margin: 12px 0 0; color: var(--hint); font-size: 12px; line-height: 1.5; text-align: center; }
 textarea {
-  width: 100%; resize: vertical; min-height: 180px; padding: 12px;
+  flex: 1 1 0; width: 100%; resize: none; min-height: 72px; max-height: 320px; padding: 12px;
   border: none; border-radius: 12px; outline: none;
   background: var(--secondary-bg); color: var(--text); font: inherit;
 }

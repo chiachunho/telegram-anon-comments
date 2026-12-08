@@ -239,6 +239,11 @@ function start(tg: TelegramWebApp) {
 
   async function init() {
     tg.ready();
+    // On iOS the MainButton floats over the bottom of the web view (seen in compact mode),
+    // so reserve room for it or it covers the last rows of the form
+    if (tg.MainButton && tg.platform === "ios") {
+      document.documentElement.style.setProperty("--bottom-reserve", "88px");
+    }
     // No tg.expand(): the link opens in compact (half-height) mode and expanding would undo it
     applyTheme();
     tg.onEvent?.("themeChanged", applyTheme);
