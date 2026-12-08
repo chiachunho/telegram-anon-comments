@@ -47,6 +47,7 @@ label { display: block; font-size: 14px; font-weight: 500; color: var(--subtitle
   display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 12px;
   background: var(--secondary-bg);
 }
+.field { margin-bottom: 16px; }
 .field:focus-within { outline: 2px solid var(--accent); }
 .field input {
   flex: 1; min-width: 0; min-height: 46px; border: none; outline: none;
@@ -54,7 +55,6 @@ label { display: block; font-size: 14px; font-weight: 500; color: var(--subtitle
 }
 .field input::placeholder { color: var(--hint); }
 .tag { color: var(--hint); font-size: 14px; font-weight: 500; }
-.help { margin: 6px 0 12px; color: var(--hint); font-size: 13px; line-height: 1.5; }
 .caption { margin: 12px 0 0; color: var(--hint); font-size: 12px; line-height: 1.5; text-align: center; }
 textarea {
   flex: 1 1 0; width: 100%; resize: none; min-height: 72px; max-height: 320px; padding: 12px;

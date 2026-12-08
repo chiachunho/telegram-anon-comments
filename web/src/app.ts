@@ -24,7 +24,6 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T {
 const ui = {
   nickname: el<HTMLInputElement>("nickname"),
   tag: el("tag"),
-  nicknameHelp: el("nickname-help"),
   text: el<HTMLTextAreaElement>("text"),
   counter: el("counter"),
   postLink: el<HTMLAnchorElement>("post-link"),
@@ -162,7 +161,6 @@ function start(tg: TelegramWebApp) {
     }
     const nick = currentNickname();
     ui.tag.hidden = !nick;
-    ui.nicknameHelp.textContent = nick ? t.nicknameHelpSet(nick, state.tag) : t.nicknameHelpEmpty(state.anonymousName);
   }
 
   function updateButton() {
