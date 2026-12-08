@@ -25,6 +25,7 @@ Mini App（web/）── Authorization: tma <initData> ──▶ Worker /api/com
 - 留言者可以設定**暱稱**，顯示為粗體的 `暱稱 #3F2A`。`#3F2A` 由帳號算出、每人固定，別人無法冒用同一個暱稱；不填則顯示「匿名」，每則留言彼此無法串連。
 - 選用的**管理員記錄群組**（`ADMIN_CHAT_ID`）：每則留言都會在這裡記錄真實帳號，並提供「刪除留言」「封鎖此人」按鈕。
 - Mini App 的配色跟著使用者的 Telegram 主題（含深色模式）。
+- **繁體中文與英文。** Mini App 和它的錯誤訊息依每個人顯示：先看使用者在右上角選的語言（存在 Telegram CloudStorage，換裝置也跟著），沒有就看裝置／瀏覽器語言，再來是 Telegram App 語言，最後是 `DEFAULT_LOCALE`。所有人看到同一份的文字（留言區的按鈕與提示、匿名名稱、管理員記錄）用 `DEFAULT_LOCALE`（預設 `zh-TW`）。
 
 ## 專案結構
 
@@ -36,16 +37,20 @@ worker/   Cloudflare Worker（TypeScript）
   src/admin.ts     管理員記錄群組：記錄、刪除留言、封鎖
   src/membership.ts  套用 Telegram 的限制（群組封鎖／禁言、私人頻道訂閱）
   src/nickname.ts  暱稱驗證與顯示
+  src/i18n.ts      Worker 各語言的文字，以及要用哪個語言
   src/identity.ts  由使用者 ID 衍生的 hash 與代碼
   src/initData.ts  Mini App initData 驗證
   src/debug.ts     GET /debug/health 健康檢查（需 DEBUG_TOKEN）
   test/            vitest 測試
 web/      Mini App（TypeScript）
   src/app.ts       前端邏輯，部署時由 esbuild 編譯成 public/app.js
+  src/i18n.ts      Mini App 各語言的文字與語言選擇
+  src/storage.ts   使用者個人設定（暱稱、語言），存在 Telegram CloudStorage
   src/telegram.d.ts  Telegram Mini App API 型別
   public/          index.html、style.css（以及編譯產物 app.js，不進 git）
 shared/
   api.ts           Worker 與 Mini App 共用的 API 型別
+  locale.ts        支援的語言與語言標籤比對
 ```
 
 全部程式都是 TypeScript。`wrangler deploy` / `wrangler dev` 會先自動執行 `npm run build:web` 編譯前端。

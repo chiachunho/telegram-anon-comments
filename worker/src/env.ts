@@ -10,6 +10,8 @@ export interface Env {
   CHANNEL_ID: string;
   CHANNEL_USERNAME?: string;
   MINI_APP_LINK: string;
+  /** Language of shared messages and the fallback for users whose language isn't supported: "zh-TW" (default) or "en" */
+  DEFAULT_LOCALE?: string;
   BUTTON_TEXT?: string;
   ANONYMOUS_NAME?: string;
   ADMIN_CHAT_ID?: string;

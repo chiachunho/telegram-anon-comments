@@ -38,8 +38,16 @@ interface HapticFeedback {
   notificationOccurred(type: "error" | "success" | "warning"): HapticFeedback;
 }
 
+interface WebAppUser {
+  id: number;
+  /** IETF language tag of the user's Telegram app language; optional */
+  language_code?: string;
+}
+
 interface TelegramWebApp {
   initData: string;
+  /** Unverified copy of initData; only used for display choices such as the language, never for anything trusted */
+  initDataUnsafe?: { user?: WebAppUser };
   colorScheme: "light" | "dark";
   themeParams: ThemeParams;
   /** May be missing in older Telegram versions */

@@ -1,5 +1,7 @@
 /** API types shared by the Worker and the Mini App */
 
+import type { Locale } from "./locale";
+
 export interface ApiError {
   ok: false;
   error: ApiErrorCode;
@@ -31,6 +33,8 @@ export interface PostInfo {
   nicknameMax: number;
   anonymousName: string;
   adminCanSee: boolean;
+  /** The deployment's DEFAULT_LOCALE; the Mini App uses it when neither the device nor Telegram language is supported */
+  defaultLocale: Locale;
 }
 
 /** Body of POST /api/comment */

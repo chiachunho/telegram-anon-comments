@@ -165,10 +165,11 @@ Edit `[vars]` in `wrangler.toml`:
 | `CHANNEL_ID` | ✅ | The channel ID from step 4. To serve several channels (e.g. production + test), separate them with commas; the first is the primary channel | `-1001234567890` or `-100111,-100222` |
 | `CHANNEL_USERNAME` | | If the **primary channel** is public, its username (without `@`), used to build "back to post" links. Leave empty for private channels. Other channels always use `t.me/c/...` links | `mychannel` |
 | `MINI_APP_LINK` | ✅ | The Mini App direct link. You only get it in step 6, so keep the default for now | `https://t.me/my_comment_bot/comment` |
-| `BUTTON_TEXT` | | Text of the button in the comment thread | `匿名留言` |
-| `ANONYMOUS_NAME` | | Bold name shown on the first line of a comment without a nickname | `匿名` |
+| `DEFAULT_LOCALE` | | Language of text everyone sees (the button and prompt in the comment thread, the anonymous name, the admin log) and the fallback for users whose language isn't supported: `zh-TW` or `en`. The Mini App itself follows each user's language | `zh-TW` (default) |
+| `BUTTON_TEXT` | | Text of the button in the comment thread. Empty uses the `DEFAULT_LOCALE` text | `匿名留言` / `Comment anonymously` |
+| `ANONYMOUS_NAME` | | Bold name shown on the first line of a comment without a nickname. Empty uses the `DEFAULT_LOCALE` text | `匿名` / `Anonymous` |
 | `ADMIN_CHAT_ID` | | ID of the admin log group, see [step 8](#8-optional-admin-log-group). Leave empty for full anonymity with no log | `-1009876543210` |
-| `RESERVED_NICKNAMES` | | Extra banned nickname words, comma-separated. Built in: 管理員 (admin), 官方 (official), admin, bot, 匿名 (anonymous), the channel username, etc. | `小編,站長` |
+| `RESERVED_NICKNAMES` | | Extra banned nickname words, comma-separated. Built in: 管理員 (admin), 官方 (official), admin, bot, the anonymous name in every language (匿名, Anonymous), the channel username, etc. | `小編,站長` |
 | `MAX_LENGTH` | | Maximum comment length (in characters; an emoji counts as one) | `1000` |
 | `RATE_LIMIT_SECONDS` | | Minimum interval between two comments by the same person (seconds) | `30` |
 | `INIT_DATA_MAX_AGE` | | How long after opening the Mini App a comment can still be sent (seconds). After that, reopen it | `86400` |
@@ -508,7 +509,7 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**.
 | `MINI_APP_LINK` | ✅ | `https://t.me/<bot>/<app>` | `[vars]` |
 | `CHANNEL_USERNAME` | | Public channel username | `[vars]` |
 | `ADMIN_CHAT_ID` | | Admin log group ID | `[vars]` |
-| `BUTTON_TEXT`, `ANONYMOUS_NAME`, `RESERVED_NICKNAMES`, `MAX_LENGTH`, `RATE_LIMIT_SECONDS`, `INIT_DATA_MAX_AGE` | | See [5.3](#53-fill-in-the-settings) | `[vars]` |
+| `DEFAULT_LOCALE`, `BUTTON_TEXT`, `ANONYMOUS_NAME`, `RESERVED_NICKNAMES`, `MAX_LENGTH`, `RATE_LIMIT_SECONDS`, `INIT_DATA_MAX_AGE` | | See [5.3](#53-fill-in-the-settings) | `[vars]` |
 
 At deploy time `CHANNEL_ID` = `PROD_CHANNEL_ID,TEST_CHANNEL_ID` (unset ones are skipped), so **one Worker and one bot serve both channels**: both comment threads get the button and both accept comments. If neither is set, it falls back to the old `CHANNEL_ID` variable.
 
@@ -572,6 +573,7 @@ It checks and reports the result of each item in one go:
 - Whether the bot is a channel admin that can edit messages, and a discussion group admin that can delete messages
 - Whether `ADMIN_CHAT_ID` was mistakenly set to the channel or the discussion group, and whether the bot is in the log group
 - Whether `MINI_APP_LINK` belongs to this bot
+- Whether `DEFAULT_LOCALE` is a supported language
 - Whether KV is readable, and how many posts are currently open for comments
 
 The response contains only configuration and permission status, no bot token, comment text or user data. It returns 200 if everything passes, 500 otherwise.

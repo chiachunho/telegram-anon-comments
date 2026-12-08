@@ -2,6 +2,7 @@ import { Env, PostRef, PostTarget, isChannel, miniAppLink, postKey } from "./env
 import { InlineKeyboardButton, Message, Telegram, Update } from "./telegram";
 import { timingSafeEqual } from "./crypto";
 import { handleCallback } from "./admin";
+import { sharedMessages } from "./i18n";
 
 export async function handleWebhook(request: Request, env: Env, tg: Telegram): Promise<Response> {
   const secret = request.headers.get("x-telegram-bot-api-secret-token") ?? "";
@@ -31,10 +32,13 @@ export async function handleWebhook(request: Request, env: Env, tg: Telegram): P
  * when a post has inline buttons, the Telegram apps hide the native comments entry and the live comment count.
  */
 function commentButton(env: Env, t: PostTarget): InlineKeyboardButton {
-  return { text: env.BUTTON_TEXT || "匿名留言", url: miniAppLink(env, t.channelId, t.postId) };
+  return { text: env.BUTTON_TEXT || sharedMessages(env).commentButton, url: miniAppLink(env, t.channelId, t.postId) };
 }
 
-/** Buttons older versions added to posts: "匿名留言" (links to the Mini App) and "查看留言" (View comments) */
+/**
+ * Buttons older versions added to posts: "匿名留言" (links to the Mini App) and "查看留言" (View comments).
+ * Those versions were Chinese only, so the literal text stays here regardless of DEFAULT_LOCALE.
+ */
 function isOurRow(env: Env, row: InlineKeyboardButton[]): boolean {
   return row.some((b) => typeof b.url === "string" && (b.url.startsWith(env.MINI_APP_LINK) || b.text === "查看留言"));
 }
@@ -53,11 +57,11 @@ async function removeOurButtons(t: PostTarget, fwd: Message, env: Env, tg: Teleg
     .catch((err) => console.error("remove buttons failed", err instanceof Error ? err.message : err));
 }
 
-/** Reply to the auto-forwarded message in the discussion group with the "匿名留言" button, as the first message of the comment thread */
+/** Reply to the auto-forwarded message in the discussion group with the comment button, as the first message of the comment thread (in DEFAULT_LOCALE) */
 async function replyWithButton(fwd: Message, t: PostTarget, env: Env, tg: Telegram) {
   await tg.call("sendMessage", {
     chat_id: fwd.chat.id,
-    text: "點下方按鈕即可匿名留言",
+    text: sharedMessages(env).discussionPrompt,
     reply_parameters: { message_id: fwd.message_id },
     reply_markup: { inline_keyboard: [[commentButton(env, t)]] },
   });

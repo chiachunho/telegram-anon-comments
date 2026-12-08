@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { Messages, allAnonymousNames, anonymousName, sharedMessages } from "./i18n";
 
 export const NICKNAME_MAX = 16;
 
@@ -13,30 +14,33 @@ export type NicknameResult = { ok: true; nickname: string } | { ok: false; messa
 
 /**
  * Validate and normalize a nickname. An empty string means no nickname (shown as anonymous).
+ * Error messages come from `m`, the requesting user's language.
  * Rejects: control characters and line breaks, `#` (prevents forged codes), `@` and URLs (prevents impersonating accounts or spam), reserved words.
  */
-export function normalizeNickname(input: unknown, env: Env): NicknameResult {
+export function normalizeNickname(input: unknown, env: Env, m: Messages = sharedMessages(env)): NicknameResult {
   if (input === undefined || input === null) return { ok: true, nickname: "" };
-  if (typeof input !== "string") return { ok: false, message: "暱稱格式錯誤" };
+  if (typeof input !== "string") return { ok: false, message: m.nicknameInvalid };
 
   const nickname = input.normalize("NFKC").replace(/\s+/gu, " ").trim();
   if (!nickname) return { ok: true, nickname: "" };
 
-  if ([...nickname].length > NICKNAME_MAX) return { ok: false, message: `暱稱最多 ${NICKNAME_MAX} 字` };
+  if ([...nickname].length > NICKNAME_MAX) return { ok: false, message: m.nicknameTooLong(NICKNAME_MAX) };
   // ZWJ (U+200D) is in Cf, but emoji sequences like 👩‍💻 need it; only allow ZWJ between emoji,
   // ZWJ between regular text is still rejected (otherwise "管‍理員" could bypass reserved words)
   const withoutEmojiZwj = nickname.replace(EMOJI_ZWJ, "");
-  if (/[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/u.test(withoutEmojiZwj)) return { ok: false, message: "暱稱含有不支援的字元" };
-  if (/[#@]/.test(nickname)) return { ok: false, message: "暱稱不能包含 # 或 @" };
+  if (/[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/u.test(withoutEmojiZwj)) return { ok: false, message: m.nicknameBadChars };
+  if (/[#@]/.test(nickname)) return { ok: false, message: m.nicknameHashAt };
   if (/(https?:|www\.|t\.me\/|\.(com|net|org|io|me|tw)\b)/i.test(nickname)) {
-    return { ok: false, message: "暱稱不能包含網址" };
+    return { ok: false, message: m.nicknameUrl };
   }
 
   const lower = nickname.toLowerCase();
   const compact = lower.replace(/\s/g, "");
   const reserved = [
     ...DEFAULT_RESERVED,
-    env.ANONYMOUS_NAME || "匿名",
+    // Anonymous names of every language, so a nickname can't pass as an anonymous comment
+    anonymousName(env),
+    ...allAnonymousNames(),
     env.CHANNEL_USERNAME?.replace(/^@/, "") ?? "",
     ...(env.RESERVED_NICKNAMES ?? "").split(","),
   ]
@@ -48,11 +52,11 @@ export function normalizeNickname(input: unknown, env: Env): NicknameResult {
       ? new RegExp(`(^|[^a-z0-9])${w}($|[^a-z0-9])`).test(lower) || compact === w
       : compact.includes(w),
   );
-  if (hit) return { ok: false, message: "這個暱稱無法使用，請換一個" };
+  if (hit) return { ok: false, message: m.nicknameReserved };
 
   return { ok: true, nickname };
 }
 
 export function displayName(env: Env, nickname: string, tag: string): string {
-  return nickname ? `${nickname} #${tag}` : env.ANONYMOUS_NAME || "匿名";
+  return nickname ? `${nickname} #${tag}` : anonymousName(env);
 }

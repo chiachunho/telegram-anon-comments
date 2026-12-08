@@ -1,6 +1,7 @@
 import { Env, adminChatId, channelIds } from "./env";
 import { timingSafeEqual } from "./crypto";
 import { Telegram } from "./telegram";
+import { LOCALES, matchLocale } from "../../shared/locale";
 
 /**
  * GET /debug/health: checks in one go whether the whole deployment is configured correctly.
@@ -39,6 +40,12 @@ export async function handleDebug(request: Request, env: Env, tg: Telegram): Pro
   const me = await call<{ id: number; username: string }>("getMe");
   add("bot token is valid", !isErr(me), isErr(me) ? me.error : { username: me.username });
   const botId = isErr(me) ? null : me.id;
+
+  // language of shared messages
+  add("DEFAULT_LOCALE is supported", !env.DEFAULT_LOCALE || matchLocale(env.DEFAULT_LOCALE) !== null, {
+    DEFAULT_LOCALE: env.DEFAULT_LOCALE ?? "",
+    supported: LOCALES,
+  });
 
   // webhook
   const wh = await call<{

@@ -28,8 +28,9 @@ Mini App (web/) ── Authorization: tma <initData> ──▶ Worker /api/comme
 - Commenters can set a **nickname**, shown in bold as `Nickname #3F2A`. `#3F2A` is derived from the account and fixed per person, so nobody can impersonate someone else's nickname. Without a nickname the name shows as "匿名" (Anonymous), and comments cannot be linked to each other.
 - Optional **admin log group** (`ADMIN_CHAT_ID`): every comment is logged there with the real account, with "Delete comment" and "Ban this user" buttons.
 - The Mini App follows the user's Telegram theme colors (including dark mode).
+- **Traditional Chinese and English.** The Mini App and its error messages follow each user: the language they pick in the top-right menu (saved in Telegram CloudStorage, so it follows them across devices), otherwise the device / browser language, otherwise the Telegram app language, otherwise `DEFAULT_LOCALE`. Text everyone sees the same copy of (the button and prompt in the comment thread, the anonymous name, the admin log) uses `DEFAULT_LOCALE` (`zh-TW` by default).
 
-> The bot's and Mini App's user-facing text is in Traditional Chinese. Quoted UI strings in this document are given in Chinese with an English translation.
+> Quoted UI strings in this document are given in Chinese with an English translation.
 
 ## Project structure
 
@@ -41,16 +42,20 @@ worker/   Cloudflare Worker (TypeScript)
   src/admin.ts     Admin log group: logging, deleting comments, banning
   src/membership.ts  Applies Telegram restrictions (group bans/mutes, private channel subscription)
   src/nickname.ts  Nickname validation and display
+  src/i18n.ts      Worker text in each language, and which language to use
   src/identity.ts  Hashes and codes derived from the user ID
   src/initData.ts  Mini App initData verification
   src/debug.ts     GET /debug/health health check (requires DEBUG_TOKEN)
   test/            vitest tests
 web/      Mini App (TypeScript)
   src/app.ts       Frontend logic, compiled by esbuild to public/app.js at deploy time
+  src/i18n.ts      Mini App text in each language, and the language choice
+  src/storage.ts   Per-user settings (nickname, language) in Telegram CloudStorage
   src/telegram.d.ts  Telegram Mini App API types
   public/          index.html, style.css (plus the compiled app.js, not committed)
 shared/
   api.ts           API types shared by the Worker and the Mini App
+  locale.ts        Supported languages and language tag matching
 ```
 
 Everything is TypeScript. `wrangler deploy` / `wrangler dev` run `npm run build:web` first to compile the frontend.

@@ -34,9 +34,14 @@ CHANNEL_ID = "-1001234567890"
 CHANNEL_USERNAME = ""
 # Mini App direct link, created with @BotFather /newapp:https://t.me/<bot_username>/<app_short_name>
 MINI_APP_LINK = "https://t.me/your_bot/comment"
-BUTTON_TEXT = "匿名留言"
-# Name shown when there is no nickname (bold, on the first line of the comment)
-ANONYMOUS_NAME = "匿名"
+# Language of text everyone sees (the comment button and prompt in the discussion group, the anonymous name, the admin log),
+# and the fallback for users whose language isn't supported: "zh-TW" or "en".
+# The Mini App and its error messages follow each user's own language (their choice, then device, then Telegram language).
+DEFAULT_LOCALE = "zh-TW"
+# Comment button text; empty uses the DEFAULT_LOCALE text ("匿名留言" / "Comment anonymously")
+BUTTON_TEXT = ""
+# Name shown when there is no nickname (bold, on the first line of the comment); empty uses the DEFAULT_LOCALE text ("匿名" / "Anonymous")
+ANONYMOUS_NAME = ""
 # Admin log group ID (optional). When set, every anonymous comment is logged in this group,
 # with the commenter's real account and "Delete comment" / "Ban this user" buttons. Leave empty for full anonymity with no log.
 # Send /chatid@<bot_username> in the group to get its ID.

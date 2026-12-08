@@ -1,11 +1,14 @@
 import { Env, adminChatId, channelIds, isChannel, threadUrl } from "./env";
 import { banKey, userHash } from "./identity";
+import { Messages, messages, sharedMessages, userLocale } from "./i18n";
 import { CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, MessageEntity, Telegram, TelegramError, User } from "./telegram";
 
 /**
  * Admin log group (ADMIN_CHAT_ID):
- * every anonymous comment gets a log entry here, with the commenter's real account and "刪除留言" (Delete comment) / "封鎖此人" (Ban this user) buttons.
+ * every anonymous comment gets a log entry here, with the commenter's real account and "Delete comment" / "Ban this user" buttons.
  * Anyone who can see this group can use the buttons, so only admins should be invited.
+ * The log and its status lines are in DEFAULT_LOCALE (everyone in the group sees the same message);
+ * error toasts after pressing a button follow the presser's Telegram language.
  */
 
 export interface CommentRecord {
@@ -22,11 +25,10 @@ export interface CommentRecord {
   text: string;
 }
 
-function personName(user: User): string {
-  return [user.first_name, user.last_name].filter(Boolean).join(" ") || "（沒有名字）";
+function personName(m: Messages, user: User): string {
+  return [user.first_name, user.last_name].filter(Boolean).join(" ") || m.noName;
 }
 
-const TITLE = "新匿名留言";
 const SEPARATOR = "──────────";
 /** Telegram's per-message length limit */
 const MESSAGE_MAX = 4096;
@@ -45,18 +47,19 @@ function truncate(text: string, max: number): string {
 }
 
 export function buildLog(env: Env, r: CommentRecord) {
+  const m = sharedMessages(env);
   // Name the channel when serving more than one
-  const where = channelIds(env).length > 1 ? `頻道 ${r.channelId} · 貼文 #${r.postId}` : `貼文 #${r.postId}`;
+  const where = channelIds(env).length > 1 ? m.logWhereMulti(r.channelId, r.postId) : m.logWhere(r.postId);
   const header = [
-    `${TITLE} · ${where}`,
-    `暱稱：${r.nickname ? r.author : `（未設定，顯示為${r.author}）`}`,
-    `留言者：${personName(r.user)}`,
-    `${r.user.username ? `@${r.user.username}` : "（沒有 username）"} · ID ${r.user.id}`,
+    `${m.logTitle} · ${where}`,
+    r.nickname ? m.logNickname(r.author) : m.logNoNickname(r.author),
+    m.logCommenter(personName(m, r.user)),
+    `${r.user.username ? `@${r.user.username}` : m.noUsername} · ID ${r.user.id}`,
     SEPARATOR,
   ].join("\n");
   // Comments can be long (with a large MAX_LENGTH); with the header they could exceed Telegram's 4096-character limit
   const text = `${header}\n${truncate(r.text, LOG_MAX - header.length - 1)}`;
-  const entities: MessageEntity[] = [{ type: "bold", offset: 0, length: TITLE.length }];
+  const entities: MessageEntity[] = [{ type: "bold", offset: 0, length: m.logTitle.length }];
   return { text, entities };
 }
 
@@ -83,19 +86,23 @@ interface LogRef {
   commentChatId: number;
   commentMessageId: number;
   userId: number;
-  /** Link for "查看留言" (View comments); callback data has no room for the channel ID, so updates reuse the link from the existing button */
+  /** Link for the "View comments" button; callback data has no room for the channel ID, so updates reuse the link from the existing button */
   viewUrl?: string;
 }
 
-export function logKeyboard(r: LogRef, state: { deleted: boolean; banned: boolean }): { inline_keyboard: InlineKeyboardButton[][] } {
-  const row1: InlineKeyboardButton[] = r.viewUrl ? [{ text: "查看留言", url: r.viewUrl }] : [];
+export function logKeyboard(
+  m: Messages,
+  r: LogRef,
+  state: { deleted: boolean; banned: boolean },
+): { inline_keyboard: InlineKeyboardButton[][] } {
+  const row1: InlineKeyboardButton[] = r.viewUrl ? [{ text: m.viewComments, url: r.viewUrl }] : [];
   if (!state.deleted) {
-    row1.push({ text: "刪除留言", callback_data: `d:${r.commentChatId}:${r.commentMessageId}:${r.postId}:${r.userId}` });
+    row1.push({ text: m.deleteComment, callback_data: `d:${r.commentChatId}:${r.commentMessageId}:${r.postId}:${r.userId}` });
   }
   const row2: InlineKeyboardButton[] = [
     state.banned
-      ? { text: "解除封鎖", callback_data: `u:${r.userId}:${r.postId}:${r.commentChatId}:${r.commentMessageId}:${state.deleted ? 1 : 0}` }
-      : { text: "封鎖此人", callback_data: `b:${r.userId}:${r.postId}:${r.commentChatId}:${r.commentMessageId}:${state.deleted ? 1 : 0}` },
+      ? { text: m.unban, callback_data: `u:${r.userId}:${r.postId}:${r.commentChatId}:${r.commentMessageId}:${state.deleted ? 1 : 0}` }
+      : { text: m.ban, callback_data: `b:${r.userId}:${r.postId}:${r.commentChatId}:${r.commentMessageId}:${state.deleted ? 1 : 0}` },
   ];
   return { inline_keyboard: [row1, row2] };
 }
@@ -115,6 +122,7 @@ export async function sendAdminLog(env: Env, tg: Telegram, r: CommentRecord): Pr
       ...buildLog(env, r),
       link_preview_options: { is_disabled: true },
       reply_markup: logKeyboard(
+        sharedMessages(env),
         {
           postId: r.postId,
           commentChatId: r.commentChatId,
@@ -149,11 +157,13 @@ const ARITY: Record<string, number> = { d: 4, b: 5, u: 5 };
 export async function handleCallback(q: CallbackQuery, env: Env, tg: Telegram): Promise<void> {
   const chatId = adminChatId(env);
   const msg = q.message;
+  const shared = sharedMessages(env);
+  const mine = messages(userLocale(env, q.from.language_code));
   const answer = (text: string) => tg.call("answerCallbackQuery", { callback_query_id: q.id, text }).catch(() => {});
 
   // Only accept buttons from the admin log group
   if (!chatId || !msg || String(msg.chat.id) !== chatId || !q.data) {
-    await answer("無法執行");
+    await answer(mine.cannotDo);
     return;
   }
 
@@ -161,7 +171,7 @@ export async function handleCallback(q: CallbackQuery, env: Env, tg: Telegram): 
   const [action, ...rest] = q.data.split(":");
   const nums = rest.map(Number);
   if (!Object.hasOwn(ARITY, action) || nums.length !== ARITY[action] || nums.some((n) => !Number.isSafeInteger(n))) {
-    await answer("無法執行");
+    await answer(mine.cannotDo);
     return;
   }
 
@@ -175,23 +185,23 @@ export async function handleCallback(q: CallbackQuery, env: Env, tg: Telegram): 
       const [commentChatId, commentMessageId, postId, userId] = nums;
       // Only delete comments in the discussion group; never allow targeting the channel or the log group itself
       if (isChannel(env, commentChatId) || String(commentChatId) === chatId) {
-        await answer("無法執行");
+        await answer(mine.cannotDo);
         return;
       }
       ref = { postId, commentChatId, commentMessageId, userId, viewUrl };
       try {
         await tg.call("deleteMessage", { chat_id: commentChatId, message_id: commentMessageId });
-        status = `已由 ${personName(q.from)} 刪除留言`;
+        status = shared.deletedBy(personName(shared, q.from));
       } catch (err) {
         if (err instanceof TelegramError && /not found/i.test(err.description)) {
-          status = `${personName(q.from)} 嘗試刪除，但留言已不存在`;
+          status = shared.alreadyDeleted(personName(shared, q.from));
         } else {
           // Usually the bot lacks the "Delete messages" permission in the discussion group; keep the button so admins can retry after fixing it
-          await answer("刪除失敗：請確認 bot 在討論群組有「刪除訊息」權限");
+          await answer(mine.deleteFailed);
           return;
         }
       }
-      // The comment is already deleted; update the log even if the ban state can't be read. Pressing "封鎖此人" (Ban) again just bans again
+      // The comment is already deleted; update the log even if the ban state can't be read. Pressing "Ban" again just bans again
       const banned = await isBanned(env, userId).catch(() => false);
       state = { deleted: true, banned };
     } else {
@@ -200,22 +210,22 @@ export async function handleCallback(q: CallbackQuery, env: Env, tg: Telegram): 
       const key = banKey(await userHash(env, userId));
       if (action === "b") {
         await env.POSTS.put(key, JSON.stringify({ at: Date.now() }));
-        status = `已由 ${personName(q.from)} 封鎖此人`;
+        status = shared.bannedBy(personName(shared, q.from));
       } else {
         await env.POSTS.delete(key);
-        status = `已由 ${personName(q.from)} 解除封鎖`;
+        status = shared.unbannedBy(personName(shared, q.from));
       }
       state = { deleted: deleted === 1, banned: action === "b" };
     }
   } catch (err) {
     // E.g. over the KV daily write quota; always answer, otherwise the button keeps spinning
     console.error("admin action failed", err instanceof Error ? err.message : err);
-    await answer("系統暫時無法處理，請稍後再試");
+    await answer(mine.unavailable);
     return;
   }
 
   await answer(status);
-  const reply_markup = logKeyboard(ref, state);
+  const reply_markup = logKeyboard(shared, ref, state);
   // If the original text is unavailable (inaccessible message) or the status would exceed the limit, update only the buttons so the log isn't overwritten or the edit fails
   const edited = msg.text === undefined ? null : addStatus(msg.text, msg.entities ?? [], status);
   const call =

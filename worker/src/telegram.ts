@@ -20,6 +20,8 @@ export interface User {
   first_name?: string;
   last_name?: string;
   username?: string;
+  /** IETF language tag of the user's Telegram app language; optional */
+  language_code?: string;
 }
 
 export interface MessageEntity {
