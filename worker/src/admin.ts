@@ -14,7 +14,11 @@ import { CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, MessageEntit
 
 export interface CommentRecord {
   channelId: string;
+  /** Channel title from getChat; the log falls back to the channel ID when missing */
+  channelTitle?: string;
   postId: number;
+  /** Link to the channel post, put on the post name in the log */
+  postUrl: string;
   /** The comment the bot posted in the discussion group */
   commentChatId: number;
   commentMessageId: number;
@@ -51,15 +55,33 @@ function truncate(text: string, max: number): string {
 
 export function buildLog(env: Env, r: CommentRecord) {
   const m = sharedMessages(env);
-  // Name the channel when serving more than one
-  const where = channelIds(env).length > 1 ? m.logWhereMulti(r.channelId, r.postId) : m.logWhere(r.postId);
+  // "Channel title · Post #N", linked to the post. Without a title, name the channel by ID only when serving more than one
+  // Keep the title on one line: the header must stay free of line breaks for addStatus
+  const title = r.channelTitle?.replace(/\s+/g, " ").trim();
+  const where = title
+    ? `${title} · ${m.logWhere(r.postId)}`
+    : channelIds(env).length > 1
+      ? m.logWhereMulti(r.channelId, r.postId)
+      : m.logWhere(r.postId);
   // Two lines: where and how it was shown (bold where), then who wrote it
   const shown = [where, r.author, ...(r.notifyReplies ? [m.logNotify] : [])].join(" · ");
-  const who = [personName(m, r.user), ...(r.user.username ? [`@${r.user.username}`] : []), `ID ${r.user.id}`].join(" · ");
+  // The name is a mention that opens the commenter's profile; the ID stays as plain text in case the mention doesn't resolve
+  const name = personName(m, r.user).replace(/\s+/g, " ").trim() || m.noName;
+  const who = `${name} · ID ${r.user.id}`;
   const header = [shown, who, SEPARATOR].join("\n");
   // Comments can be long (with a large MAX_LENGTH); with the header they could exceed Telegram's 4096-character limit
   const text = `${header}\n${truncate(r.text, LOG_MAX - header.length - 1)}`;
-  const entities: MessageEntity[] = [{ type: "bold", offset: 0, length: where.length }];
+  // Overlapping entities are allowed when one contains the other; here they cover the same range
+  const entities: MessageEntity[] = [
+    { type: "bold", offset: 0, length: where.length },
+    { type: "text_link", offset: 0, length: where.length, url: r.postUrl },
+    {
+      type: "text_mention",
+      offset: shown.length + 1,
+      length: name.length,
+      user: { id: r.user.id, is_bot: false, first_name: r.user.first_name || name },
+    },
+  ];
   return { text, entities };
 }
 
