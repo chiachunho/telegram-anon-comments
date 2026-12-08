@@ -140,10 +140,9 @@ describe("shared text uses DEFAULT_LOCALE", () => {
       new Telegram("t", fetcher),
     );
     const log = calls.find((c) => c.body.chat_id === String(ADMIN_CHAT_ID))!.body;
-    expect(log.text).toContain("New anonymous comment · Post #10");
-    expect(log.text).toContain("Nickname: (none, shown as Anonymous)");
+    expect(log.text).toBe("Post #10\nTest (Anonymous): hi");
     expect(log.reply_markup.inline_keyboard.flat().map((b: { text: string }) => b.text)).toEqual(["View comments", "Delete comment", "Ban this user"]);
-    expect(log.entities[0]).toEqual({ type: "bold", offset: 0, length: "New anonymous comment".length });
+    expect(log.entities[0]).toEqual({ type: "bold", offset: 0, length: "Post #10".length });
 
     // Forged callback data → "can't do that" in the presser's language
     const toast = async (language_code?: string) => {

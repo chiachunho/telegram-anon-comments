@@ -97,6 +97,8 @@ export interface MembershipFixture {
   channel?: string;
   /** channel username; empty = private channel */
   channelUsername?: string;
+  /** channel title returned by getChat */
+  channelTitle?: string;
 }
 
 /**
@@ -120,7 +122,7 @@ export function apiTelegram(
     const channel = typeof body.chat_id === "string";
     let result: unknown;
     if (method === "getChat") {
-      result = channel ? { id: body.chat_id, type: "channel", username: fx.channelUsername || undefined } : { id: body.chat_id, type: "supergroup", join_to_send_messages: fx.joinToSend };
+      result = channel ? { id: body.chat_id, type: "channel", title: fx.channelTitle, username: fx.channelUsername || undefined } : { id: body.chat_id, type: "supergroup", join_to_send_messages: fx.joinToSend };
     } else if (channel) {
       result = { status: fx.channel };
     } else {

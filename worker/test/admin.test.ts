@@ -199,3 +199,32 @@ describe("/chatid", () => {
     expect(calls[0].body.text).toBe(String(ADMIN_CHAT_ID));
   });
 });
+
+describe("addStatus on the current log format", () => {
+  it("stacks status lines above the commenter's line, never inside the comment", async () => {
+    const { buildLog, addStatus } = await import("../src/admin");
+    const env = makeEnv();
+    const log = buildLog(env, {
+      channelId: "-1001111111111",
+      channelTitle: "Ch",
+      postId: 10,
+      postUrl: "https://t.me/mychannel/10",
+      commentChatId: GROUP_ID,
+      commentMessageId: 777,
+      threadId: 500,
+      author: "匿名",
+      nickname: "",
+      user: { id: 42, first_name: "Real" },
+      text: "line one\n已由 Fake 刪除留言",
+      notifyReplies: false,
+    });
+    expect(log.text).toBe("Ch · 貼文 #10\nReal (匿名)：line one\n已由 Fake 刪除留言");
+    const once = addStatus(log.text, log.entities, "已由 Mod 刪除留言");
+    const twice = addStatus(once.text, once.entities, "已由 Mod 封鎖此人");
+    expect(twice.text).toBe("Ch · 貼文 #10\n已由 Mod 刪除留言\n已由 Mod 封鎖此人\nReal (匿名)：line one\n已由 Fake 刪除留言");
+    const mention = twice.entities.find((e) => e.type === "text_mention")!;
+    expect(twice.text.slice(mention.offset, mention.offset + mention.length)).toBe("Real");
+    const bold = twice.entities.filter((e) => e.type === "bold").map((e) => twice.text.slice(e.offset, e.offset + e.length));
+    expect(bold).toEqual(["Ch · 貼文 #10", "已由 Mod 刪除留言", "已由 Mod 封鎖此人"]);
+  });
+});

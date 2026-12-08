@@ -6,7 +6,7 @@ import { Telegram, TelegramError } from "./telegram";
 import { banKey, rateKey, userHash, userTag } from "./identity";
 import { NICKNAME_MAX, displayName, normalizeNickname } from "./nickname";
 import { sendAdminLog } from "./admin";
-import { checkMembership } from "./membership";
+import { ChannelInfo, checkMembership } from "./membership";
 import { Messages, anonymousName, defaultLocale, messages, requestLocale } from "./i18n";
 import { replyNotificationsEnabled, subscribe } from "./replyNotify";
 
@@ -67,9 +67,9 @@ async function forgetPost(env: Env, t: PostTarget): Promise<void> {
 
 /**
  * Refuse users Telegram itself would not let comment (see membership.ts).
- * Returns null when allowed. Bot API failures fail closed.
+ * Returns the channel's info when allowed, or the error response. Bot API failures fail closed.
  */
-async function membershipError(env: Env, tg: Telegram, m: Messages, userId: number, t: PostTarget, post: PostRef): Promise<Response | null> {
+async function membershipError(env: Env, tg: Telegram, m: Messages, userId: number, t: PostTarget, post: PostRef): Promise<Response | ChannelInfo> {
   let r;
   try {
     r = await checkMembership(tg, userId, t.channelId, post.chat_id);
@@ -77,7 +77,7 @@ async function membershipError(env: Env, tg: Telegram, m: Messages, userId: numb
     console.error("membership check failed", err instanceof Error ? err.message : err);
     return fail(502, "telegram_error", m.membershipCheckFailed);
   }
-  if (r.ok) return null;
+  if (r.ok) return r.channel;
   if (r.reason === "restricted") return fail(403, "blocked", m.restricted);
   if (r.reason === "join_group") return fail(403, "not_member", m.joinGroup);
   return fail(403, "not_member", m.notMember);
@@ -91,8 +91,8 @@ export async function handlePost(request: Request, env: Env, tg: Telegram): Prom
   if (await env.POSTS.get(banKey(hash))) return fail(403, "blocked", m.banned);
   const post = await getPost(env, auth.target);
   if (!post) return fail(404, "not_found", m.postClosed);
-  const denied = await membershipError(env, tg, m, auth.init.user.id, auth.target, post);
-  if (denied) return denied;
+  const allowed = await membershipError(env, tg, m, auth.init.user.id, auth.target, post);
+  if (allowed instanceof Response) return allowed;
   return json({
     ok: true,
     postId: auth.target.postId,
@@ -133,8 +133,8 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
   const post = await getPost(env, auth.target);
   if (!post) return fail(404, "not_found", m.postClosed);
 
-  const denied = await membershipError(env, tg, m, user.id, auth.target, post);
-  if (denied) return denied;
+  const channel = await membershipError(env, tg, m, user.id, auth.target, post);
+  if (channel instanceof Response) return channel;
 
   // Rate limiting: KV stores only an HMAC of the user ID, never the raw ID
   const limit = num(env.RATE_LIMIT_SECONDS, 30);
@@ -181,7 +181,11 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
 
   await sendAdminLog(env, tg, {
     channelId: auth.target.channelId,
+    channelTitle: channel.title,
     postId: auth.target.postId,
+    postUrl: channel.username
+      ? `https://t.me/${channel.username}/${auth.target.postId}`
+      : postUrl(env, auth.target.channelId, auth.target.postId),
     commentChatId: post.chat_id,
     commentMessageId: sent.message_id,
     threadId: post.message_id,
@@ -189,6 +193,7 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
     nickname: nick.nickname,
     user,
     text,
+    notifyReplies,
   });
 
   // Nicknames aren't stored on the server; return the normalized value for the Mini App to save in the user's Telegram CloudStorage

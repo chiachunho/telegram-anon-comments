@@ -14,9 +14,12 @@ import type { Telegram } from "./telegram";
  */
 
 type ChatMember = { status: string; is_member?: boolean; can_send_messages?: boolean };
-type ChatInfo = { username?: string; join_to_send_messages?: boolean };
+type ChatInfo = { title?: string; username?: string; join_to_send_messages?: boolean };
 
-export type Membership = { ok: true } | { ok: false; reason: "restricted" | "join_group" | "not_subscriber" };
+/** The channel's title and username, from the getChat call the check makes anyway (used by the admin log) */
+export type ChannelInfo = { title?: string; username?: string };
+
+export type Membership = { ok: true; channel: ChannelInfo } | { ok: false; reason: "restricted" | "join_group" | "not_subscriber" };
 
 const NOT_IN_CHAT = new Set(["left", "kicked"]);
 
@@ -43,5 +46,5 @@ export async function checkMembership(
     if (!subscribed) return { ok: false, reason: "not_subscriber" };
   }
 
-  return { ok: true };
+  return { ok: true, channel: { title: channel.title, username: channel.username } };
 }

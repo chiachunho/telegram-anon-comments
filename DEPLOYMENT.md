@@ -277,16 +277,16 @@ curl "https://api.telegram.org/bot<BOT_TOKEN>/getWebhookInfo"
 Once set up, every anonymous comment leaves a log entry in a **private, admins-only group**:
 
 ```
-新匿名留言 · 貼文 #123             (New anonymous comment · Post #123)
-暱稱：小藍 #3F2A                  (Nickname: 小藍 #3F2A)
-留言者：王小明                     (Commenter: 王小明)
-@xiaoming · ID 12345678
+我的頻道 · 貼文 #123 · 小藍 #3F2A · ✓ 回覆通知   (My channel · Post #123 · 小藍 #3F2A · ✓ Reply DMs)
+王小明 · ID 12345678
 ──────────
 Comment text…
 [查看留言] [刪除留言]              ([View comments] [Delete comment])
 [封鎖此人]                        ([Ban this user])
 ```
 
+- The first line is how the comment appears publicly: the channel and post, linked to the post, then the name shown (匿名 "Anonymous" when there is no nickname). ✓ 回覆通知 (Reply DMs) appears only when the commenter asked for a private message on replies.
+- The second line is the real account: the name is a mention that opens their profile, followed by their user ID. Telegram may not open the profile for every account (e.g. depending on their privacy settings); the ID is always there.
 - **查看留言 (View comments)**: opens this post's comment thread in the discussion group
 - **刪除留言 (Delete comment)**: the bot deletes the comment in the discussion group and adds a bold "已由 某某 刪除留言" (Comment deleted by Someone) note above the log's divider line (the comment text sits below the divider, so the commenter cannot fake this line)
 - **封鎖此人 / 解除封鎖 (Ban this user / Unban)**: a banned user who opens the Mini App sees "你已無法在此頻道留言" (You can no longer comment in this channel)
