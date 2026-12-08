@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { handleWebhook } from "../src/webhook";
 import { handleComment, handlePost } from "../src/api";
 import { Telegram } from "../src/telegram";
-import { ADMIN_CHAT_ID, GROUP_ID, WEBHOOK_SECRET, fakeTelegram, makeEnv, userInit } from "./helpers";
+import { ADMIN_CHAT_ID, GROUP_ID, WEBHOOK_SECRET, apiTelegram, makeEnv, userInit } from "./helpers";
 
 async function setup() {
   const env = makeEnv();
@@ -60,7 +60,7 @@ async function comment(env: any, tg: Telegram) {
 describe("admin buttons", () => {
   it("delete removes the comment and updates the log", async () => {
     const env = await setup();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     await handleWebhook(callback(`d:${GROUP_ID}:777:10:42`), env, new Telegram("t", fetcher));
     expect(calls[0]).toEqual({ method: "deleteMessage", body: { chat_id: GROUP_ID, message_id: 777 } });
     const edit = calls.find((c) => c.method === "editMessageText")!.body;
@@ -81,7 +81,7 @@ describe("admin buttons", () => {
 
   it("delete reports a missing permission without marking the log", async () => {
     const env = await setup();
-    const { calls, fetcher } = fakeTelegram((c) =>
+    const { calls, fetcher } = apiTelegram((c) =>
       c.method === "deleteMessage"
         ? { ok: false, error_code: 400, description: "Bad Request: message can't be deleted" }
         : { ok: true, result: true },
@@ -93,7 +93,7 @@ describe("admin buttons", () => {
 
   it("delete of an already-deleted comment still marks the log", async () => {
     const env = await setup();
-    const { calls, fetcher } = fakeTelegram((c) =>
+    const { calls, fetcher } = apiTelegram((c) =>
       c.method === "deleteMessage"
         ? { ok: false, error_code: 400, description: "Bad Request: message to delete not found" }
         : { ok: true, result: true },
@@ -104,7 +104,7 @@ describe("admin buttons", () => {
 
   it("ban blocks the user from commenting; unban restores", async () => {
     const env = await setup();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     const tg = new Telegram("t", fetcher);
 
     await handleWebhook(callback(`b:42:10:${GROUP_ID}:777:0`), env, tg);
@@ -113,7 +113,7 @@ describe("admin buttons", () => {
     expect(edit.reply_markup.inline_keyboard[1][0].callback_data).toBe(`u:42:10:${GROUP_ID}:777:0`);
 
     expect((await comment(env, tg)).status).toBe(403);
-    const post = await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${await userInit("10", 42)}` } }), env);
+    const post = await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${await userInit("10", 42)}` } }), env, tg);
     expect(post.status).toBe(403);
     expect(((await post.json()) as any).error).toBe("blocked");
     // Other users are unaffected
@@ -130,7 +130,7 @@ describe("admin buttons", () => {
 
   it("keeps the delete button hidden after ban if already deleted", async () => {
     const env = await setup();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     await handleWebhook(callback(`b:42:10:${GROUP_ID}:777:1`), env, new Telegram("t", fetcher));
     const kb = calls.find((c) => c.method === "editMessageText")!.body.reply_markup.inline_keyboard;
     expect(kb[0]).toHaveLength(1);
@@ -138,14 +138,14 @@ describe("admin buttons", () => {
 
   it("ignores buttons pressed outside the admin chat", async () => {
     const env = await setup();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     await handleWebhook(callback(`d:${GROUP_ID}:777:10:42`, -100999), env, new Telegram("t", fetcher));
     expect(calls.map((c) => c.method)).toEqual(["answerCallbackQuery"]);
   });
 
   it("ignores malformed data", async () => {
     const env = await setup();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     for (const data of ["d:abc", "zzz:1", "d:1", "b:42", "b:42:10:1:2:0:9", "d:1.5:2:3:4", "__proto__:1", `d:${env.CHANNEL_ID}:5:10:42`]) {
       await handleWebhook(callback(data), env, new Telegram("t", fetcher));
     }
@@ -155,7 +155,7 @@ describe("admin buttons", () => {
 
   it("only updates the buttons when the log text is unavailable", async () => {
     const env = await setup();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     const inaccessible = { message_id: 55, chat: { id: ADMIN_CHAT_ID, type: "supergroup" }, date: 0 };
     await handleWebhook(callback(`b:42:10:${GROUP_ID}:777:0`, ADMIN_CHAT_ID, inaccessible), env, new Telegram("t", fetcher));
     expect(calls.some((c) => c.method === "editMessageText")).toBe(false);
@@ -165,7 +165,7 @@ describe("admin buttons", () => {
 
   it("only updates the buttons when the note would exceed Telegram's limit", async () => {
     const env = await setup();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     const long = { ...logMessage, text: HEADER + "\n──────────\n" + "x".repeat(4090 - HEADER.length) };
     await handleWebhook(callback(`b:42:10:${GROUP_ID}:777:0`, ADMIN_CHAT_ID, long), env, new Telegram("t", fetcher));
     expect(calls.some((c) => c.method === "editMessageText")).toBe(false);
@@ -177,7 +177,7 @@ describe("admin buttons", () => {
     env.POSTS.put = async () => {
       throw new Error("KV put() limit exceeded for the day");
     };
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     await handleWebhook(callback(`b:42:10:${GROUP_ID}:777:0`), env, new Telegram("t", fetcher));
     expect(calls.map((c) => c.method)).toEqual(["answerCallbackQuery"]);
     expect(calls[0].body.text).toBe("系統暫時無法處理，請稍後再試");
@@ -186,7 +186,7 @@ describe("admin buttons", () => {
 
 describe("/chatid", () => {
   it("replies with the chat id", async () => {
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     await handleWebhook(
       new Request("https://x/telegram", {
         method: "POST",

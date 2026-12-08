@@ -39,6 +39,7 @@ worker/   Cloudflare Worker (TypeScript)
   src/webhook.ts   Telegram webhook: records ID mappings, posts the button in the comment thread, /enable
   src/api.ts       /api/post, /api/comment
   src/admin.ts     Admin log group: logging, deleting comments, banning
+  src/membership.ts  Applies Telegram restrictions (group bans/mutes, private channel subscription)
   src/nickname.ts  Nickname validation and display
   src/identity.ts  Hashes and codes derived from the user ID
   src/initData.ts  Mini App initData verification
@@ -89,6 +90,7 @@ Quick summary:
 - Comments are sent as plain text: no `parse_mode` is set, the bold name is applied with `entities`, so `*`, `<b>` and the like in a comment are not turned into formatting. Link previews are disabled too.
 - Rate limit: one comment per person every `RATE_LIMIT_SECONDS` seconds.
 - Admins can delete comments, ban and unban users from the log group; a banned user who opens the Mini App sees a message explaining they can no longer comment.
+- Telegram's own restrictions still apply, even though the bot sends the comment: before each comment the Worker asks Telegram (`getChatMember`) whether the user is banned or muted in the discussion group, whether they need to join the group first (when the group requires joining to send messages), and, for a **private channel**, whether they are still subscribed. If any check fails, the comment is refused. If Telegram can't answer, the comment is refused too.
 
 ## Development
 

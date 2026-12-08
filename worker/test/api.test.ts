@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { formatComment, handleComment, handlePost } from "../src/api";
 import { Telegram } from "../src/telegram";
-import { ADMIN_CHAT_ID, GROUP_ID, fakeTelegram, makeEnv, userInit, userInitWith } from "./helpers";
+import { ADMIN_CHAT_ID, GROUP_ID, MembershipFixture, apiTelegram, fakeTelegram, makeEnv, userInit, userInitWith } from "./helpers";
 import { userTag } from "../src/identity";
+
+const memberTg = () => new Telegram("t", apiTelegram().fetcher);
 
 async function seeded() {
   const env = makeEnv();
@@ -20,7 +22,7 @@ async function commentReq(text: unknown, init?: string) {
 
 describe("GET /api/post", () => {
   it("returns post info", async () => {
-    const res = await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${await userInit("10")}` } }), await seeded());
+    const res = await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${await userInit("10")}` } }), await seeded(), memberTg());
     const env = await seeded();
     expect(await res.json()).toEqual({
       ok: true,
@@ -36,18 +38,18 @@ describe("GET /api/post", () => {
 
   it("401 without initData, 400 without start_param, 404 for unknown post", async () => {
     const env = await seeded();
-    expect((await handlePost(new Request("https://x/api/post"), env)).status).toBe(401);
+    expect((await handlePost(new Request("https://x/api/post"), env, memberTg())).status).toBe(401);
     const noStart = await userInit(undefined);
-    expect((await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${noStart}` } }), env)).status).toBe(400);
+    expect((await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${noStart}` } }), env, memberTg())).status).toBe(400);
     const unknown = await userInit("99");
-    expect((await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${unknown}` } }), env)).status).toBe(404);
+    expect((await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${unknown}` } }), env, memberTg())).status).toBe(404);
   });
 });
 
 describe("POST /api/comment", () => {
   it("sends a plain-text reply to the discussion message", async () => {
     const env = await seeded();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     const res = await handleComment(await commentReq("  *hello* <b>  "), env, new Telegram("t", fetcher));
     expect(res.status).toBe(200);
     expect(calls).toHaveLength(1);
@@ -63,7 +65,7 @@ describe("POST /api/comment", () => {
 
   it("validates text", async () => {
     const env = await seeded();
-    const tg = new Telegram("t", fakeTelegram().fetcher);
+    const tg = new Telegram("t", apiTelegram().fetcher);
     expect((await handleComment(await commentReq("   "), env, tg)).status).toBe(400);
     expect((await handleComment(await commentReq(123), env, tg)).status).toBe(400);
     expect((await handleComment(await commentReq("x".repeat(21)), env, tg)).status).toBe(400);
@@ -73,7 +75,7 @@ describe("POST /api/comment", () => {
 
   it("rate limits per user", async () => {
     const env = await seeded();
-    const tg = new Telegram("t", fakeTelegram().fetcher);
+    const tg = new Telegram("t", apiTelegram().fetcher);
     expect((await handleComment(await commentReq("one"), env, tg)).status).toBe(200);
     expect((await handleComment(await commentReq("two"), env, tg)).status).toBe(429);
     const other = await userInit("10", 43);
@@ -82,7 +84,7 @@ describe("POST /api/comment", () => {
 
   it("returns 410 and forgets the post when the discussion message is gone", async () => {
     const env = await seeded();
-    const { fetcher } = fakeTelegram(() => ({ ok: false, error_code: 400, description: "Bad Request: message to be replied not found" }));
+    const { fetcher } = apiTelegram(() => ({ ok: false, error_code: 400, description: "Bad Request: message to be replied not found" }));
     const res = await handleComment(await commentReq("hi"), env, new Telegram("t", fetcher));
     expect(res.status).toBe(410);
     expect(env.POSTS.store.has("post:10")).toBe(false);
@@ -91,7 +93,7 @@ describe("POST /api/comment", () => {
   it("does not consume the rate limit when Telegram fails", async () => {
     const env = await seeded();
     let fail = true;
-    const { fetcher } = fakeTelegram(() => (fail ? { ok: false, error_code: 500, description: "oops" } : { ok: true, result: {} }));
+    const { fetcher } = apiTelegram(() => (fail ? { ok: false, error_code: 500, description: "oops" } : { ok: true, result: {} }));
     const tg = new Telegram("t", fetcher);
     expect((await handleComment(await commentReq("hi"), env, tg)).status).toBe(502);
     fail = false;
@@ -123,7 +125,7 @@ function getPost(init: string) {
 describe("nicknames", () => {
   it("shows nickname + tag in bold and returns the normalized nickname", async () => {
     const env = await seeded();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     const tag = await userTag(env, 42);
     const res = await handleComment(await nickReq("hi", "  小藍  "), env, new Telegram("t", fetcher));
     expect(res.status).toBe(200);
@@ -139,7 +141,7 @@ describe("nicknames", () => {
     const env = await seeded();
     // Use a long ID that can't happen to appear in a hash or timestamp (a short "42" could be part of a timestamp or hex)
     const userId = 987654321987;
-    const res = await handleComment(await nickReq("hi", "小藍", await userInit("10", userId)), env, new Telegram("t", fakeTelegram().fetcher));
+    const res = await handleComment(await nickReq("hi", "小藍", await userInit("10", userId)), env, new Telegram("t", apiTelegram().fetcher));
     expect(res.status).toBe(200);
     const entries = [...env.POSTS.store.entries()];
     expect(entries.some(([k, v]) => k.includes("小藍") || v.includes("小藍"))).toBe(false);
@@ -154,7 +156,7 @@ describe("nicknames", () => {
 
   it("rejects invalid nicknames without sending", async () => {
     const env = await seeded();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     const res = await handleComment(await nickReq("hi", "管理員"), env, new Telegram("t", fetcher));
     expect(res.status).toBe(400);
     expect(calls).toHaveLength(0);
@@ -170,14 +172,14 @@ describe("admin log", () => {
 
   it("is not sent when ADMIN_CHAT_ID is unset", async () => {
     const env = await seeded();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     await handleComment(await commentReq("hi"), env, new Telegram("t", fetcher));
     expect(calls.map((c) => c.method)).toEqual(["sendMessage"]);
   });
 
   it("records the real account with delete / ban buttons", async () => {
     const env = await adminEnv();
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     const init = await userInitWith("10", { id: 42, first_name: "Real", last_name: "Person", username: "realp" });
     await handleComment(await nickReq("hello", "小藍", init), env, new Telegram("t", fetcher));
     expect(calls).toHaveLength(2);
@@ -198,7 +200,7 @@ describe("admin log", () => {
 
   it("a failing admin log does not fail the comment", async () => {
     const env = await adminEnv();
-    const { fetcher } = fakeTelegram((c) =>
+    const { fetcher } = apiTelegram((c) =>
       c.body.chat_id === String(ADMIN_CHAT_ID) ? { ok: false, error_code: 403, description: "Forbidden" } : { ok: true, result: { message_id: 1 } },
     );
     expect((await handleComment(await commentReq("hi"), env, new Telegram("t", fetcher))).status).toBe(200);
@@ -208,7 +210,7 @@ describe("admin log", () => {
     for (const id of [String(GROUP_ID), "-1001111111111"]) {
       const env = await seeded();
       env.ADMIN_CHAT_ID = id;
-      const { calls, fetcher } = fakeTelegram();
+      const { calls, fetcher } = apiTelegram();
       expect((await handleComment(await commentReq("hi"), env, new Telegram("t", fetcher))).status).toBe(200);
       expect(calls.map((c) => c.method)).toEqual(["sendMessage"]);
     }
@@ -217,7 +219,7 @@ describe("admin log", () => {
   it("truncates long comments so the log fits Telegram's limit", async () => {
     const env = await adminEnv();
     env.MAX_LENGTH = "4000";
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     const init = await userInitWith("10", { id: 42, first_name: "名".repeat(64), last_name: "姓".repeat(64), username: "u".repeat(32) });
     await handleComment(await nickReq("😀".repeat(2000), "小藍", init), env, new Telegram("t", fetcher));
     const log = calls[1].body.text as string;
@@ -227,7 +229,67 @@ describe("admin log", () => {
 
   it("GET /api/post tells the page that admins can see identities", async () => {
     const env = await adminEnv();
-    const info: any = await (await handlePost(getPost(await userInit("10")), env)).json();
+    const info: any = await (await handlePost(getPost(await userInit("10")), env, memberTg())).json();
     expect(info.adminCanSee).toBe(true);
+  });
+});
+
+describe("membership (Telegram's own restrictions apply to anonymous comments)", () => {
+  async function tryComment(m: MembershipFixture) {
+    const env = await seeded();
+    const { calls, fetcher } = apiTelegram(undefined, m);
+    const res = await handleComment(await commentReq("hi"), env, new Telegram("t", fetcher));
+    const body: any = await res.json();
+    return { status: res.status, error: body.error, sent: calls.filter((c) => c.method === "sendMessage").length, env };
+  }
+
+  it("allows members of a public channel's discussion group", async () => {
+    expect((await tryComment({})).status).toBe(200);
+  });
+
+  it("refuses users banned from the discussion group, without consuming the rate limit", async () => {
+    const r = await tryComment({ group: "kicked" });
+    expect(r).toMatchObject({ status: 403, error: "blocked", sent: 0 });
+    expect([...r.env.POSTS.store.keys()].some((k) => k.startsWith("rl:"))).toBe(false);
+  });
+
+  it("refuses users muted in the discussion group but allows other restrictions", async () => {
+    expect(await tryComment({ group: "restricted", groupCanSend: false, groupIsMember: true })).toMatchObject({ status: 403, error: "blocked", sent: 0 });
+    expect((await tryComment({ group: "restricted", groupCanSend: true, groupIsMember: true })).status).toBe(200);
+  });
+
+  it("requires joining the discussion group only when the group requires it", async () => {
+    expect((await tryComment({ group: "left", joinToSend: false })).status).toBe(200);
+    expect(await tryComment({ group: "left", joinToSend: true })).toMatchObject({ status: 403, error: "not_member", sent: 0 });
+    expect(await tryComment({ group: "restricted", groupCanSend: true, groupIsMember: false, joinToSend: true })).toMatchObject({
+      status: 403,
+      error: "not_member",
+    });
+  });
+
+  it("requires a subscription to private channels", async () => {
+    expect(await tryComment({ channelUsername: "", channel: "left" })).toMatchObject({ status: 403, error: "not_member", sent: 0 });
+    expect(await tryComment({ channelUsername: "", channel: "kicked" })).toMatchObject({ status: 403, error: "not_member", sent: 0 });
+    expect((await tryComment({ channelUsername: "", channel: "member" })).status).toBe(200);
+    // public channel: subscription is not checked
+    expect((await tryComment({ channel: "left" })).status).toBe(200);
+  });
+
+  it("fails closed when Telegram cannot answer the check", async () => {
+    const env = await seeded();
+    const { calls, fetcher } = fakeTelegram((c) =>
+      c.method === "getChatMember" ? { ok: false, error_code: 400, description: "Bad Request: chat not found" } : { ok: true, result: { message_id: 1 } },
+    );
+    const res = await handleComment(await commentReq("hi"), env, new Telegram("t", fetcher));
+    expect(res.status).toBe(502);
+    expect(calls.some((c) => c.method === "sendMessage")).toBe(false);
+  });
+
+  it("GET /api/post reports the refusal up front", async () => {
+    const env = await seeded();
+    const tg = new Telegram("t", apiTelegram(undefined, { group: "kicked" }).fetcher);
+    const res = await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${await userInit("10")}` } }), env, tg);
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as any).error).toBe("blocked");
   });
 });

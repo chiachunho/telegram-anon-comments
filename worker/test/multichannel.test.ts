@@ -4,7 +4,7 @@ import { handleComment, handlePost } from "../src/api";
 import { handleDebug } from "../src/debug";
 import { parseStartParam } from "../src/env";
 import { Telegram } from "../src/telegram";
-import { ADMIN_CHAT_ID, CHANNEL_ID, GROUP_ID, WEBHOOK_SECRET, fakeTelegram, makeEnv, signInitData } from "./helpers";
+import { ADMIN_CHAT_ID, CHANNEL_ID, GROUP_ID, WEBHOOK_SECRET, apiTelegram, fakeTelegram, makeEnv, signInitData } from "./helpers";
 
 const PROD = CHANNEL_ID; // -1001111111111
 const TEST = "-1004444444444";
@@ -73,7 +73,7 @@ describe("multiple channels", () => {
     env.ADMIN_CHAT_ID = String(ADMIN_CHAT_ID);
     await env.POSTS.put(`post:${PROD}:7`, JSON.stringify({ chat_id: GROUP_ID, message_id: 100 }));
     await env.POSTS.put(`post:${TEST}:7`, JSON.stringify({ chat_id: TEST_GROUP, message_id: 200 }));
-    const { calls, fetcher } = fakeTelegram();
+    const { calls, fetcher } = apiTelegram();
     const res = await handleComment(
       new Request("https://x/api/comment", { method: "POST", headers: { authorization: `tma ${await init("4444444444_7")}` }, body: JSON.stringify({ text: "hi" }) }),
       env,
@@ -93,11 +93,11 @@ describe("multiple channels", () => {
   it("primary channel still links via CHANNEL_USERNAME and reads legacy keys", async () => {
     const env = multiEnv();
     await env.POSTS.put("post:7", JSON.stringify({ chat_id: GROUP_ID, message_id: 100 }));
-    const res = await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${await init("7")}` } }), env);
+    const res = await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${await init("7")}` } }), env, new Telegram("t", apiTelegram().fetcher));
     expect(res.status).toBe(200);
     expect(((await res.json()) as any).postUrl).toBe("https://t.me/mychannel/7");
     // Old keys don't belong to the test channel
-    const other = await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${await init("4444444444_7")}` } }), env);
+    const other = await handlePost(new Request("https://x/api/post", { headers: { authorization: `tma ${await init("4444444444_7")}` } }), env, new Telegram("t", apiTelegram().fetcher));
     expect(other.status).toBe(404);
   });
 

@@ -159,7 +159,7 @@ function start(tg: TelegramWebApp) {
     } catch (err) {
       tg.HapticFeedback?.notificationOccurred("error");
       const f = err instanceof ApiFailure ? err : new ApiFailure("發生錯誤", "unknown");
-      if (f.code === "blocked" || f.code === "gone" || f.code === "not_found") showFailure(f);
+      if (f.code === "blocked" || f.code === "not_member" || f.code === "gone" || f.code === "not_found") showFailure(f);
       else tg.showAlert(f.message);
     } finally {
       state.sending = false;
