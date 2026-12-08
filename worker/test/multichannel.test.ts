@@ -56,7 +56,7 @@ describe("multiple channels", () => {
     await handleWebhook(hook({ message: forward(testChannel, 7, TEST_GROUP, 200) }), multiEnv(), new Telegram("t", fetcher));
     expect(calls.map((c) => c.method)).toEqual(["sendMessage"]);
     expect(calls[0].body.chat_id).toBe(TEST_GROUP);
-    expect(calls[0].body.reply_markup.inline_keyboard).toEqual([[{ text: "匿名留言", url: "https://t.me/my_bot/comment?startapp=4444444444_7" }]]);
+    expect(calls[0].body.reply_markup.inline_keyboard).toEqual([[{ text: "匿名留言", url: "https://t.me/my_bot/comment?startapp=4444444444_7&mode=compact" }]]);
   });
 
   it("keeps the same post id in different channels apart", async () => {

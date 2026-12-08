@@ -70,10 +70,15 @@ export function threadUrl(discussionChatId: number, threadId: number): string {
   return `https://t.me/c/${internalId(String(discussionChatId))}/${threadId}?thread=${threadId}`;
 }
 
-/** Mini App direct link, startapp = <internal channel ID>_<post ID> */
+/**
+ * Mini App direct link, startapp = <internal channel ID>_<post ID>.
+ * mode=compact opens the Mini App at half-screen height instead of the
+ * full-height default for direct links (Bot API 7.6+); the user can still drag it up.
+ */
 export function miniAppLink(env: Env, channelId: string, postId: number): string {
   const url = new URL(env.MINI_APP_LINK);
   url.searchParams.set("startapp", `${internalId(channelId)}_${postId}`);
+  url.searchParams.set("mode", "compact");
   return url.toString();
 }
 
