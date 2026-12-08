@@ -140,7 +140,7 @@ describe("shared text uses DEFAULT_LOCALE", () => {
       new Telegram("t", fetcher),
     );
     const log = calls.find((c) => c.body.chat_id === String(ADMIN_CHAT_ID))!.body;
-    expect(log.text.startsWith("Post #10 · Anonymous\n")).toBe(true);
+    expect(log.text).toBe("Post #10\nTest (Anonymous): hi");
     expect(log.reply_markup.inline_keyboard.flat().map((b: { text: string }) => b.text)).toEqual(["View comments", "Delete comment", "Ban this user"]);
     expect(log.entities[0]).toEqual({ type: "bold", offset: 0, length: "Post #10".length });
 

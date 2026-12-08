@@ -63,21 +63,20 @@ export function buildLog(env: Env, r: CommentRecord) {
     : channelIds(env).length > 1
       ? m.logWhereMulti(r.channelId, r.postId)
       : m.logWhere(r.postId);
-  // Two lines: where and how it was shown (bold where), then who wrote it
-  const shown = [where, r.author, ...(r.notifyReplies ? [m.logNotify] : [])].join(" · ");
-  // The name is a mention that opens the commenter's profile; the ID stays as plain text in case the mention doesn't resolve
+  // Line 1: where (bold, linked to the post) and whether reply DMs are on.
+  // Line 2: the real name (a mention that opens the profile), the name shown publicly, then the comment itself
+  const line1 = [where, ...(r.notifyReplies ? [m.logNotify] : [])].join(" · ");
   const name = personName(m, r.user).replace(/\s+/g, " ").trim() || m.noName;
-  const who = `${name} · ID ${r.user.id}`;
-  const header = [shown, who, SEPARATOR].join("\n");
+  const header = `${line1}\n${m.logAuthor(name, r.author)}`;
   // Comments can be long (with a large MAX_LENGTH); with the header they could exceed Telegram's 4096-character limit
-  const text = `${header}\n${truncate(r.text, LOG_MAX - header.length - 1)}`;
+  const text = `${header}${truncate(r.text, LOG_MAX - header.length)}`;
   // Overlapping entities are allowed when one contains the other; here they cover the same range
   const entities: MessageEntity[] = [
     { type: "bold", offset: 0, length: where.length },
     { type: "text_link", offset: 0, length: where.length, url: r.postUrl },
     {
       type: "text_mention",
-      offset: shown.length + 1,
+      offset: line1.length + 1,
       length: name.length,
       user: { id: r.user.id, is_bot: false, first_name: r.user.first_name || name },
     },
@@ -86,12 +85,13 @@ export function buildLog(env: Env, r: CommentRecord) {
 }
 
 /**
- * Add a status line to a log entry. The status goes above the divider: below it is the comment text,
- * where the commenter could type something like "已由 某某 刪除留言" (Comment deleted by Someone), but can't write above the divider.
- * Header lines (nickname, name) contain no line breaks, so the first "\ndivider\n" is the real divider.
+ * Add a status line to a log entry, in bold, right above the commenter's line (after line 1 and earlier status lines).
+ * Everything the commenter writes comes after that point, so they can't fake a line like "已由 某某 刪除留言" (Comment deleted by Someone) above it.
+ * The commenter's line is found by its mention entity; log entries from older versions have a divider line instead.
  */
 export function addStatus(text: string, entities: MessageEntity[], status: string) {
-  let at = text.indexOf(`\n${SEPARATOR}\n`);
+  const mention = entities.find((e) => e.type === "text_mention");
+  let at = mention ? mention.offset - 1 : text.indexOf(`\n${SEPARATOR}\n`);
   if (at < 0) at = text.length;
   const insert = `\n${status}`;
   return {

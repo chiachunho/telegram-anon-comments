@@ -183,7 +183,7 @@ describe("admin log", () => {
       const { calls, fetcher } = apiTelegram(undefined, { channelTitle: "我的\n頻道", channelUsername: username, channel: "member" });
       await handleComment(await nickReq("hello", ""), env, new Telegram("t", fetcher));
       const log = calls.find((c) => c.body.chat_id === String(ADMIN_CHAT_ID))!.body;
-      expect(log.text.startsWith("我的 頻道 · 貼文 #10 · 匿名\n")).toBe(true);
+      expect(log.text).toBe("我的 頻道 · 貼文 #10\nTest (匿名)：hello");
       const link = log.entities.find((e: { type: string }) => e.type === "text_link");
       expect(link).toEqual({ type: "text_link", offset: 0, length: "我的 頻道 · 貼文 #10".length, url: username || env.CHANNEL_USERNAME ? url : "https://t.me/c/1111111111/10" });
     }
@@ -205,11 +205,12 @@ describe("admin log", () => {
     const log = calls[1].body;
     expect(log.chat_id).toBe(String(ADMIN_CHAT_ID));
     const line1 = `貼文 #10 · 小藍 #${await userTag(env, 42)}`;
-    expect(log.text).toBe(`${line1}\nReal Person · ID 42\n──────────\nhello`);
+    const mentionAt = "貼文 #10\n".length;
+    expect(log.text).toBe(`貼文 #10\nReal Person (${line1.slice("貼文 #10 · ".length)})：hello`);
     expect(log.entities).toEqual([
       { type: "bold", offset: 0, length: "貼文 #10".length },
       { type: "text_link", offset: 0, length: "貼文 #10".length, url: "https://t.me/mychannel/10" },
-      { type: "text_mention", offset: line1.length + 1, length: "Real Person".length, user: { id: 42, is_bot: false, first_name: "Real" } },
+      { type: "text_mention", offset: mentionAt, length: "Real Person".length, user: { id: 42, is_bot: false, first_name: "Real" } },
     ]);
     expect(log.text.endsWith("hello")).toBe(true);
     expect(log.parse_mode).toBeUndefined();
