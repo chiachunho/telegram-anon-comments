@@ -56,14 +56,15 @@ shared/
 
 push 到 `main` 會由 GitHub Actions 自動部署（`.github/workflows/ci.yml`），需要的 secrets / variables 見 [DEPLOYMENT.zh-TW.md 第 12 步](DEPLOYMENT.zh-TW.md#12-用-github-actions-自動部署)。讓 Claude Code 能直接查 log 與健康狀態的環境設定見[第 13 步](DEPLOYMENT.zh-TW.md#13-讓-claude-協助除錯)。
 
-簡要流程：
+設定過程不需要本機：全部在瀏覽器、Telegram App，以及 Cloudflare 和 GitHub 後台完成。簡要流程：
 
 1. @BotFather 建立 bot，把 bot 加為頻道管理員（編輯訊息）與討論群組管理員
-2. `wrangler kv namespace create POSTS`，填寫 `wrangler.toml`，`wrangler deploy`
-3. `wrangler secret put BOT_TOKEN`、`wrangler secret put WEBHOOK_SECRET`
-4. @BotFather `/newapp` 建立 Mini App 指向 Worker 網址，把直連網址填進 `MINI_APP_LINK` 後再部署一次
-5. `setWebhook` 指向 `https://<worker>/telegram`
-6. （選用）建立管理員記錄群組，把 ID 填進 `ADMIN_CHAT_ID`
+2. 建立 Cloudflare API token，設定 GitHub secrets（`CLOUDFLARE_API_TOKEN`、`BOT_TOKEN`）與 variables（`CLOUDFLARE_ACCOUNT_ID`、`WORKER_URL`、`PROD_CHANNEL_ID`）
+3. @BotFather `/newapp` 建立 Mini App 指向 Worker 網址，把直連網址填進 `MINI_APP_LINK` variable
+4. 執行 **CI / Deploy** workflow：它會建立 KV namespace、連同 secrets 部署 Worker，並設定 webhook
+5. （選用）建立管理員記錄群組，把 ID 填進 `ADMIN_CHAT_ID` variable，再執行一次 workflow
+
+也可以在自己電腦上用 `wrangler` 手動部署，見 DEPLOYMENT.zh-TW.md。
 
 ## 管理
 

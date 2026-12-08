@@ -6,8 +6,10 @@
 
 有兩種部署方式，Telegram 端的設定（第 2、3、4、6、8 步）兩者都要做：
 
+- **用 GitHub Actions 全程在雲端完成（建議）**：只需要瀏覽器、Telegram App，以及 Cloudflare 和 GitHub 的後台，不用在自己電腦上執行任何東西。每次 push 到 `main` 都會自動部署，第一次執行時建立 KV namespace，並上傳 secrets、設定 webhook。照[第 12 步](#12-用-github-actions-自動部署)做，取代第 5、7 步。
 - **手動**：照第 5、7 步在自己電腦上執行 `wrangler`。
-- **GitHub Actions 自動部署**：設定好 secrets 後，每次 push 到 `main` 自動部署並重設 webhook，見[第 12 步](#12-用-github-actions-自動部署)。設定好之後就不用再手動執行第 5.4、5.5、7 步。
+
+服務本身一律跑在 Cloudflare 上，你的電腦不需要一直開著。
 
 部署完成後的樣子：
 
@@ -41,13 +43,13 @@
 | 一個 Telegram 頻道 | 公開或私人都可以 |
 | 一個討論群組 | 用來掛頻道的留言，可以是新建的超級群組 |
 | Cloudflare 帳號 | 免費方案就夠一般頻道使用，額度見下方說明 |
-| Node.js 20 以上 | 用來跑 `wrangler` |
+| Node.js 20 以上 | 只有手動部署需要，用來跑 `wrangler`。用 GitHub Actions 不需要 |
 
 > **免費方案的額度**：Workers 每天 10 萬次請求；KV 每天 10 萬次讀取、1,000 次寫入。
 > 每篇新貼文寫入 1 次，每則留言寫入 1 次（限流紀錄），所以**每天大約 1,000 則留言 + 貼文**是上限。
 > 超過時當天的寫入會失敗，留言送不出去，隔天 UTC 0 點重置。量大的頻道建議升級 Workers Paid（每月 5 美元）。
 
-把專案抓下來並安裝依賴：
+手動部署的話，把專案抓下來並安裝依賴（用 GitHub Actions 的話跳過這步，改成把 repo fork 或推到你自己的 GitHub 帳號）：
 
 ```bash
 git clone <這個 repo 的網址>
@@ -65,7 +67,7 @@ npm ci
 2. 依指示輸入 bot 的顯示名稱和 username（結尾必須是 `bot`，例如 `my_comment_bot`）。
 3. BotFather 會回傳一組 **bot token**，格式像 `123456789:AAH...`。
 
-> bot token 等同 bot 的密碼，不要貼到聊天室、commit 進 git 或寫進 `wrangler.toml`。外洩的話到 BotFather 用 `/revoke` 換一組新的，換完要重做[第 5 步的 secret 設定](#55-設定-secrets)和[第 7 步](#7-設定-webhook)。
+> bot token 等同 bot 的密碼，不要貼到聊天室、commit 進 git 或寫進 `wrangler.toml`。外洩的話到 BotFather 用 `/revoke` 換一組新的，換完要重做[第 5 步的 secret 設定](#55-設定-secrets)和[第 7 步](#7-設定-webhook)（用 GitHub Actions 的話：更新 `BOT_TOKEN` secret 後重跑 workflow，見 [12.5](#125-之後的維運)）。
 
 建議順便設定（非必要）：
 
@@ -112,13 +114,13 @@ npm ci
 
 1. 確認 bot 已經是頻道管理員（3.2）。
 2. 在頻道隨便發一篇貼文（之後可以刪掉）。
-3. 執行（把 `<BOT_TOKEN>` 換成你的 token）：
+3. 用瀏覽器打開這個網址（把 `<BOT_TOKEN>` 換成你的 token）：
 
-   ```bash
-   curl -s "https://api.telegram.org/bot<BOT_TOKEN>/getUpdates" | python3 -m json.tool
+   ```
+   https://api.telegram.org/bot<BOT_TOKEN>/getUpdates
    ```
 
-   （或直接用瀏覽器打開那個網址）找到 `channel_post.chat.id`：
+   （或執行 `curl -s "<那個網址>" | python3 -m json.tool`）找到 `channel_post.chat.id`：
 
    ```json
    "channel_post": {
@@ -129,8 +131,8 @@ npm ci
 
 `-1001234567890` 就是 `CHANNEL_ID`。
 
-> `getUpdates` 只有在 **還沒設定 webhook** 時能用。如果已經設過，先執行
-> `curl "https://api.telegram.org/bot<BOT_TOKEN>/deleteWebhook"`，查完再回到第 7 步設回去。
+> `getUpdates` 只有在 **還沒設定 webhook** 時能用。如果已經設過，先用瀏覽器打開
+> `https://api.telegram.org/bot<BOT_TOKEN>/deleteWebhook`，查完再設回去（第 7 步，或重跑 GitHub Actions workflow）。
 
 ---
 
@@ -144,21 +146,13 @@ npx wrangler login
 
 會開瀏覽器授權。在沒有瀏覽器的環境（例如 CI），改用 API token：建立一個有 `Workers Scripts:Edit` 和 `Workers KV Storage:Edit` 權限的 token，設成環境變數 `CLOUDFLARE_API_TOKEN`。
 
-### 5.2 建立 KV namespace
+### 5.2 KV namespace
 
-```bash
-npx wrangler kv namespace create POSTS
-```
+不用做任何事：`wrangler.toml` 的 `[[kv_namespaces]]` 沒有 `id`，第一次 `wrangler deploy` 會自動建立名為 `telegram-anon-comments-posts` 的 namespace 並綁到 Worker。之後的部署會沿用 Worker 上已有的 binding，檔案裡沒有 `id` 也一樣。這是 Wrangler 的[自動建立資源](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning)功能（Wrangler 4.45 以上，目前仍是 beta）。
 
-輸出會有一段：
+在自己電腦上執行時，Wrangler 會把新的 `id` 寫回 `wrangler.toml`，要保留或捨棄這個變更都可以。GitHub Actions 不會把它寫到任何地方；沒設 `KV_NAMESPACE_ID` 時，每次部署都會透過 Cloudflare API 找名為 `telegram-anon-comments-posts` 的 namespace 並固定使用它的 `id`，所以就算 Worker 被刪掉重建，也會接回同一個 namespace。這個 `id` 會顯示在該次執行的 summary 頁面。
 
-```toml
-[[kv_namespaces]]
-binding = "POSTS"
-id = "0123456789abcdef0123456789abcdef"
-```
-
-把 `id` 填進 `wrangler.toml` 的 `[[kv_namespaces]]`，取代 `REPLACE_WITH_KV_NAMESPACE_ID`。
+想改用已經存在的 namespace，就在 `binding = "POSTS"` 下面加上它的 `id`。可以在 Cloudflare 後台的 **Workers KV** 頁面建立（**Create instance**），或執行 `npx wrangler kv namespace create POSTS`。
 
 ### 5.3 填寫設定
 
@@ -323,7 +317,7 @@ curl "https://api.telegram.org/bot<BOT_TOKEN>/getWebhookInfo"
 
 - [ ] **按鈕**：在頻道發一篇純文字貼文 → 貼文本身沒有按鈕、底下照常顯示留言入口；打開留言區，第一則是 bot 的「點下方按鈕即可匿名留言」
 - [ ] **留言數**：bot 的回覆也算一則，所以新貼文會顯示「1 則留言」
-- [ ] **ID 對應**：執行 `npx wrangler kv key list --binding POSTS --remote`，應該看到 `post:<頻道 ID>:<貼文 ID>`
+- [ ] **ID 對應**：在 Cloudflare 後台打開 **Workers KV** → `telegram-anon-comments-posts` → **KV Pairs**（或執行 `npx wrangler kv key list --binding POSTS --remote`），應該看到 `post:<頻道 ID>:<貼文 ID>`
 - [ ] **開啟 Mini App**：點按鈕 → Telegram 內開啟留言頁，顏色跟你的 Telegram 主題一致
 - [ ] **送出留言**：暱稱留空，輸入文字送出 → 顯示「已送出」
 - [ ] **留言出現**：打開貼文留言區，看到 bot 發的留言，第一行是粗體「匿名」
@@ -377,6 +371,8 @@ webhook 和 secrets 通常不用重設。
 
 ### 看即時 log
 
+Cloudflare 後台 → **Workers & Pages** → 這個 Worker → **Logs**（`wrangler.toml` 已開啟 `[observability]`）。在自己電腦上也可以執行：
+
 ```bash
 npx wrangler tail
 ```
@@ -384,6 +380,8 @@ npx wrangler tail
 程式刻意不在 log 記錄留言內容和使用者 ID，只會看到錯誤訊息，例如 `add button failed`、`sendMessage failed`、`admin log failed`。
 
 ### 常用 KV 操作
+
+在 Cloudflare 後台可以瀏覽 key（**Workers KV** → 這個 namespace → **KV Pairs**）。下面的指令需要在自己電腦或 [Claude 環境](#13-讓-claude-協助除錯)裡有 `wrangler`：
 
 ```bash
 # 列出所有開放留言的貼文
@@ -411,12 +409,16 @@ KV 裡的 key：
 
 ### 回滾
 
+Cloudflare 後台 → **Workers & Pages** → 這個 Worker → **Deployments** → 該版本的 **⋯** 選單 → **Rollback**（[文件](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)）。或用 `wrangler`：
+
 ```bash
 npx wrangler deployments list   # 找到要回去的版本
 npx wrangler rollback <version-id>
 ```
 
 ### 停用
+
+用瀏覽器打開 `https://api.telegram.org/bot<BOT_TOKEN>/deleteWebhook` 停止接收更新，再到 Cloudflare 後台刪除 Worker 和 KV namespace。或用 `wrangler`：
 
 ```bash
 curl "https://api.telegram.org/bot<BOT_TOKEN>/deleteWebhook"   # 停止接收更新
@@ -451,7 +453,8 @@ npx wrangler kv namespace delete --binding POSTS               # 刪除資料
 | 記錄的按鈕按了沒反應 | `allowed_updates` 沒有 `callback_query` | 重新執行第 7 步 |
 | 按「刪除留言」顯示「刪除失敗」 | bot 在討論群組沒有「刪除訊息」權限 | 檢查 3.3，修好後再按一次 |
 | `/chatid` 沒有回應 | 沒加 `@<bot_username>`，或 webhook 沒設定 | 傳 `/chatid@<bot_username>`；檢查第 7 步 |
-| `wrangler deploy` 說找不到 KV namespace | `wrangler.toml` 的 `id` 沒填 | 檢查 5.2 |
+| `wrangler deploy` 說找不到 KV namespace | `KV_NAMESPACE_ID`（或 `wrangler.toml` 的 `id`）指向這個帳號裡不存在的 namespace | 改正，或拿掉讓 Wrangler 自動建立（5.2） |
+| 部署在建立 KV namespace 時失敗 | Cloudflare API token 沒有 `Workers KV Storage: Edit` 權限 | 幫 token 加上這個權限（12.1） |
 | `getUpdates` 回傳 `Conflict: can't use getUpdates method while webhook is active` | 已經設過 webhook | 先 `deleteWebhook`，查完再設回去 |
 
 ---
@@ -463,7 +466,7 @@ npx wrangler kv namespace delete --binding POSTS               # 刪除資料
 | 觸發 | 做什麼 |
 |---|---|
 | 任何 push、PR | 型別檢查、測試、編譯前端、`wrangler deploy --dry-run` |
-| push 到 `main`、手動執行（Actions → CI / Deploy → Run workflow） | 檢查通過後：部署 Worker（含 secrets）→ 設定 Telegram webhook → 確認網站與 API 正常回應 → 有 `DEBUG_TOKEN` 時跑一次[健康檢查](#131-健康檢查端點) |
+| push 到 `main`、手動執行（Actions → CI / Deploy → Run workflow） | 檢查通過後：部署 Worker（第一次執行時建立 KV namespace，並上傳 secrets）→ 設定 Telegram webhook → 確認網站與 API 正常回應 → 有 `DEBUG_TOKEN` 時跑一次[健康檢查](#131-健康檢查端點) |
 
 secrets 和 variables 沒設齊時，部署工作會**跳過**並顯示警告，列出缺少哪些，不會失敗。
 
@@ -474,9 +477,9 @@ Cloudflare 後台 → 右上角頭像 → **My Profile** → **API Tokens** → 
 - **Account Resources**：選你的帳號
 - **Zone Resources**：沒有自訂網域的話選 **All zones from an account** 即可
 
-建立後複製 token（只會顯示一次）。
+確認權限清單裡有 **Workers KV Storage: Edit**（第一次部署要用它建立 KV namespace）。建立後複製 token（只會顯示一次）。
 
-Account ID 在 Cloudflare 後台 → **Workers & Pages** 頁面右側，或執行 `npx wrangler whoami`。
+Account ID 在 Cloudflare 後台 → **Workers & Pages** 頁面右側。
 
 ### 12.2 設定 GitHub secrets 與 variables
 
@@ -488,7 +491,7 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**。
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN` | ✅ | 12.1 建立的 token |
 | `BOT_TOKEN` | ✅ | BotFather 給的 bot token |
-| `WEBHOOK_SECRET` | ✅ | 自己產生的亂數，`openssl rand -hex 32` |
+| `WEBHOOK_SECRET` | | Telegram 每次呼叫 webhook 時附上的亂數。不設的話 workflow 會由 `BOT_TOKEN` 推導一組（SHA-256 的 hex）。要自己設的話只能用 `A-Z a-z 0-9 _ -`，例如用密碼管理器或 `openssl rand -hex 32` 產生 |
 | `DEBUG_TOKEN` | | 啟用 `/debug/health` 健康檢查，`openssl rand -hex 32`。見[第 13 步](#13-讓-claude-協助除錯) |
 
 **Variables**（Variables 分頁 → New repository variable）：
@@ -496,7 +499,7 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**。
 | 名稱 | 必填 | 值 | 對應 |
 |---|---|---|---|
 | `CLOUDFLARE_ACCOUNT_ID` | ✅ | Cloudflare 帳號 ID | |
-| `KV_NAMESPACE_ID` | ✅ | `npx wrangler kv namespace create POSTS` 輸出的 id | 取代 `wrangler.toml` 裡的 `REPLACE_WITH_KV_NAMESPACE_ID` |
+| `KV_NAMESPACE_ID` | | 不設的話第一次部署會建立 `telegram-anon-comments-posts`，之後的部署會依名稱找到它（見 [5.2](#52-kv-namespace)）。要用其他名稱的 namespace 才設；**已經用它部署的話請保留** | 加到 `wrangler.toml` 當作 `id` |
 | `WORKER_URL` | ✅ | Worker 網址，例如 `https://telegram-anon-comments.<子網域>.workers.dev` | 用來設定 webhook 和檢查 |
 | `PROD_CHANNEL_ID` | ✅ | 正式頻道 ID（`-100` 開頭），主要頻道 | 組成 `CHANNEL_ID` |
 | `TEST_CHANNEL_ID` | | 測試頻道 ID | 組成 `CHANNEL_ID` |
@@ -513,14 +516,15 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**。
 
 ### 12.3 第一次部署的順序
 
-`WORKER_URL` 和 `MINI_APP_LINK` 互相依賴（Mini App 要填 Worker 網址），建議：
+每一步都在瀏覽器或 Telegram App 裡完成。`WORKER_URL` 和 `MINI_APP_LINK` 互相依賴（Mini App 要填 Worker 網址），建議：
 
-1. 手動做 5.1、5.2（登入、建立 KV），拿到 `KV_NAMESPACE_ID`。
-2. Worker 網址的格式固定是 `https://telegram-anon-comments.<你的 workers.dev 子網域>.workers.dev`（子網域在 Cloudflare 後台 Workers & Pages 頁面看得到），先填 `WORKER_URL`。
-3. 第 6 步建立 Mini App，Web App URL 填同一個網址，拿到 `MINI_APP_LINK`。
-4. 填齊 12.2 的 secrets / variables。
-5. Actions → **CI / Deploy** → **Run workflow**（選 `main`）。
-6. 第 9 步的驗證清單。
+1. 在 Telegram 做第 2–4 步（bot、頻道與群組設定、頻道 ID）。
+2. 建立 Cloudflare API token（12.1），記下 Account ID。
+3. Worker 網址的格式固定是 `https://telegram-anon-comments.<你的 workers.dev 子網域>.workers.dev`（子網域在 Cloudflare 後台 Workers & Pages 頁面看得到），先填 `WORKER_URL`。
+4. 第 6 步建立 Mini App，Web App URL 填同一個網址，拿到 `MINI_APP_LINK`。
+5. 填 12.2 的 secrets / variables。`KV_NAMESPACE_ID` 和 `WEBHOOK_SECRET` 可以不設。
+6. Actions → **CI / Deploy** → **Run workflow**（選 `main`）。第一次執行會建立 KV namespace、上傳 secrets、設定 webhook。
+7. 第 9 步的驗證清單。
 
 ### 12.4 測試頻道
 
@@ -540,8 +544,8 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**。
 ### 12.5 之後的維運
 
 - **改設定**（例如 `ADMIN_CHAT_ID`）：改 GitHub variable → Actions 手動執行一次。
-- **換 bot token**：改 `BOT_TOKEN` secret → 手動執行一次（會重新上傳 secret 並重設 webhook）。
-- **拿掉 `DEBUG_TOKEN`**：刪除 GitHub secret 不會刪掉 Cloudflare 上的 secret，要另外執行 `npx wrangler secret delete DEBUG_TOKEN`。
+- **換 bot token**：改 `BOT_TOKEN` secret → 手動執行一次（會重新上傳 secret 並重設 webhook；推導出來的 `WEBHOOK_SECRET` 會跟著換）。
+- **拿掉 `DEBUG_TOKEN`**：刪除 GitHub secret 不會刪掉 Cloudflare 上的 secret，要另外到 Cloudflare 後台刪除（這個 Worker → **Settings** → **Variables and Secrets**，[文件](https://developers.cloudflare.com/workers/configuration/secrets/)），或執行 `npx wrangler secret delete DEBUG_TOKEN`。
 - **拿掉某個 variable**：下次部署就會恢復成 `wrangler.toml` 的預設值。
 
 ---
