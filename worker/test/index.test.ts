@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
-import { makeEnv, userInit } from "./helpers";
+import { apiTelegram, makeEnv, userInit } from "./helpers";
 
 describe("index", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("returns a readable 503 when storage fails (e.g. KV daily write quota)", async () => {
+    // the membership check runs before the rate-limit write; let it pass
+    vi.stubGlobal("fetch", apiTelegram().fetcher);
     const env = makeEnv();
     await env.POSTS.put("post:10", JSON.stringify({ chat_id: 1, message_id: 2 }));
     env.POSTS.put = async () => {

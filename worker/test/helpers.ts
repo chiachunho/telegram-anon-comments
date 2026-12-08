@@ -83,3 +83,47 @@ export function fakeTelegram(responder: (call: Call) => any = () => ({ ok: true,
   }) as unknown as typeof fetch;
   return { calls, fetcher };
 }
+
+export interface MembershipFixture {
+  /** status in the discussion group */
+  group?: string;
+  groupCanSend?: boolean;
+  groupIsMember?: boolean;
+  joinToSend?: boolean;
+  /** status in the channel */
+  channel?: string;
+  /** channel username; empty = private channel */
+  channelUsername?: string;
+}
+
+/**
+ * fakeTelegram for the Mini App API: answers the membership checks
+ * (getChatMember / getChat) from a fixture and records them in `memberCalls`,
+ * so `calls` only holds what the API actually sends.
+ */
+export function apiTelegram(
+  responder: (call: Call) => any = () => ({ ok: true, result: { message_id: 777 } }),
+  m: MembershipFixture = {},
+) {
+  const memberCalls: Call[] = [];
+  const fx = { group: "member", channel: "member", channelUsername: "mychannel", joinToSend: false, ...m };
+  const { calls, fetcher: inner } = fakeTelegram(responder);
+  const fetcher = (async (url: string, init: RequestInit) => {
+    const method = String(url).split("/").pop()!;
+    if (method !== "getChatMember" && method !== "getChat") return inner(url, init);
+    const body = JSON.parse(String(init.body));
+    memberCalls.push({ method, body });
+    // the API passes channel IDs as strings (from CHANNEL_ID) and discussion group IDs as numbers
+    const channel = typeof body.chat_id === "string";
+    let result: unknown;
+    if (method === "getChat") {
+      result = channel ? { id: body.chat_id, type: "channel", username: fx.channelUsername || undefined } : { id: body.chat_id, type: "supergroup", join_to_send_messages: fx.joinToSend };
+    } else if (channel) {
+      result = { status: fx.channel };
+    } else {
+      result = { status: fx.group, can_send_messages: fx.groupCanSend, is_member: fx.groupIsMember };
+    }
+    return new Response(JSON.stringify({ ok: true, result }));
+  }) as unknown as typeof fetch;
+  return { calls, memberCalls, fetcher };
+}

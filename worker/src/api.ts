@@ -5,6 +5,7 @@ import { Telegram, TelegramError } from "./telegram";
 import { banKey, rateKey, userHash, userTag } from "./identity";
 import { NICKNAME_MAX, displayName, normalizeNickname } from "./nickname";
 import { sendAdminLog } from "./admin";
+import { checkMembership } from "./membership";
 
 /**
  * Comment format: the first line is the bold nickname, the comment text starts on the second line.
@@ -57,13 +58,33 @@ async function forgetPost(env: Env, t: PostTarget): Promise<void> {
 
 const BLOCKED_MESSAGE ="頻道管理員已停止你的匿名留言權限。如有疑問請直接聯絡頻道管理員。";
 
-export async function handlePost(request: Request, env: Env): Promise<Response> {
+/**
+ * Refuse users Telegram itself would not let comment (see membership.ts).
+ * Returns null when allowed. Bot API failures fail closed.
+ */
+async function membershipError(env: Env, tg: Telegram, userId: number, t: PostTarget, post: PostRef): Promise<Response | null> {
+  let m;
+  try {
+    m = await checkMembership(tg, userId, t.channelId, post.chat_id);
+  } catch (err) {
+    console.error("membership check failed", err instanceof Error ? err.message : err);
+    return fail(502, "telegram_error", "無法確認留言權限，請稍後再試");
+  }
+  if (m.ok) return null;
+  if (m.reason === "restricted") return fail(403, "blocked", "你在這個頻道的討論群組已被限制發言，無法匿名留言。");
+  if (m.reason === "join_group") return fail(403, "not_member", "請先加入這個頻道的討論群組，才能留言。");
+  return fail(403, "not_member", "你目前不是這個頻道的成員，無法留言。");
+}
+
+export async function handlePost(request: Request, env: Env, tg: Telegram): Promise<Response> {
   const auth = await authenticate(request, env);
   if (auth instanceof Response) return auth;
   const hash = await userHash(env, auth.init.user.id);
   if (await env.POSTS.get(banKey(hash))) return fail(403, "blocked", BLOCKED_MESSAGE);
   const post = await getPost(env, auth.target);
   if (!post) return fail(404, "not_found", "這篇貼文目前不開放匿名留言");
+  const denied = await membershipError(env, tg, auth.init.user.id, auth.target, post);
+  if (denied) return denied;
   return json({
     ok: true,
     postId: auth.target.postId,
@@ -100,6 +121,9 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
 
   const post = await getPost(env, auth.target);
   if (!post) return fail(404, "not_found", "這篇貼文目前不開放匿名留言");
+
+  const denied = await membershipError(env, tg, user.id, auth.target, post);
+  if (denied) return denied;
 
   // Rate limiting: KV stores only an HMAC of the user ID, never the raw ID
   const limit = num(env.RATE_LIMIT_SECONDS, 30);
