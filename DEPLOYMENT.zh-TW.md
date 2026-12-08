@@ -171,6 +171,8 @@ npx wrangler login
 | `MAX_LENGTH` | | 留言字數上限（以字元計，emoji 算一個字） | `1000` |
 | `RATE_LIMIT_SECONDS` | | 同一個人兩則留言的最短間隔（秒） | `30` |
 | `INIT_DATA_MAX_AGE` | | Mini App 打開後多久內可以送出（秒）。超過要重新打開 | `86400` |
+| `REPLY_NOTIFICATIONS` | | 設為 `off` 會隱藏「有人回覆時私訊通知我」勾選框，也不會發送回覆通知；其他值都視為開啟。留言者勾選後，KV 會保存這則留言與其帳號的加密對應（見 README 的匿名性段落） | 開啟（預設）／`off` |
+| `REPLY_NOTIFY_RETENTION_DAYS` | | 上述記錄保存幾天，超過後有人回覆就不會通知。留空或格式錯誤用 30；`0` 表示不到期。可用小數，但 Cloudflare KV 最短只能設 60 秒到期 | `30`（預設） |
 
 ### 5.4 第一次部署
 
@@ -507,7 +509,7 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**。
 | `MINI_APP_LINK` | ✅ | `https://t.me/<bot>/<app>` | `[vars]` |
 | `CHANNEL_USERNAME` | | 公開頻道 username | `[vars]` |
 | `ADMIN_CHAT_ID` | | 管理員記錄群組 ID | `[vars]` |
-| `DEFAULT_LOCALE`、`BUTTON_TEXT`、`ANONYMOUS_NAME`、`RESERVED_NICKNAMES`、`MAX_LENGTH`、`RATE_LIMIT_SECONDS`、`INIT_DATA_MAX_AGE` | | 見 [5.3](#53-填寫設定) | `[vars]` |
+| `DEFAULT_LOCALE`、`BUTTON_TEXT`、`ANONYMOUS_NAME`、`RESERVED_NICKNAMES`、`MAX_LENGTH`、`RATE_LIMIT_SECONDS`、`INIT_DATA_MAX_AGE`、`REPLY_NOTIFICATIONS`、`REPLY_NOTIFY_RETENTION_DAYS` | | 見 [5.3](#53-填寫設定) | `[vars]` |
 
 部署時 `CHANNEL_ID` = `PROD_CHANNEL_ID,TEST_CHANNEL_ID`（沒設的略過），**同一個 Worker、同一個 bot 同時服務兩個頻道**，兩邊的留言區都會有按鈕、都能留言。兩個都沒設時，退回使用舊的 `CHANNEL_ID` variable。
 

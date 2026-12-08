@@ -1,4 +1,5 @@
 import type { ApiError, ApiErrorCode, CommentRequest, CommentResult, PostInfo } from "../../shared/api";
+import type { Locale } from "../../shared/locale";
 import { Env, PostRef, PostTarget, adminChatId, legacyPostKey, num, parseStartParam, postKey, postUrl, threadUrl } from "./env";
 import { InitData, validateInitData } from "./initData";
 import { Telegram, TelegramError } from "./telegram";
@@ -7,6 +8,7 @@ import { NICKNAME_MAX, displayName, normalizeNickname } from "./nickname";
 import { sendAdminLog } from "./admin";
 import { checkMembership } from "./membership";
 import { Messages, anonymousName, defaultLocale, messages, requestLocale } from "./i18n";
+import { replyNotificationsEnabled, subscribe } from "./replyNotify";
 
 /**
  * Comment format: the first line is the bold nickname, the comment text starts on the second line.
@@ -30,7 +32,7 @@ function fail(status: number, error: ApiErrorCode, message: string): Response {
   return json({ ok: false, error, message } satisfies ApiError, status);
 }
 
-type Auth = { init: InitData; target: PostTarget; m: Messages } | Response;
+type Auth = { init: InitData; target: PostTarget; m: Messages; locale: Locale } | Response;
 
 /**
  * Verify the user from `Authorization: tma <initData>` and get the channel and post IDs from the signed start_param.
@@ -43,10 +45,11 @@ async function authenticate(request: Request, env: Env): Promise<Auth> {
   if (!match) return fail(401, "unauthorized", early.openFromTelegram);
   const init = await validateInitData(match[1], env.BOT_TOKEN, num(env.INIT_DATA_MAX_AGE, 86400));
   if (!init) return fail(401, "unauthorized", early.authFailed);
-  const m = messages(requestLocale(env, request, init.user.language_code));
+  const locale = requestLocale(env, request, init.user.language_code);
+  const m = messages(locale);
   const target = parseStartParam(env, init.startParam);
   if (!target) return fail(400, "no_post", m.noPost);
-  return { init, target, m };
+  return { init, target, m, locale };
 }
 
 async function getPost(env: Env, t: PostTarget): Promise<PostRef | null> {
@@ -100,6 +103,7 @@ export async function handlePost(request: Request, env: Env, tg: Telegram): Prom
     anonymousName: anonymousName(env),
     adminCanSee: adminChatId(env) !== null,
     defaultLocale: defaultLocale(env),
+    replyNotifications: replyNotificationsEnabled(env),
   } satisfies PostInfo);
 }
 
@@ -163,6 +167,18 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
     return fail(502, "telegram_error", m.sendFailed);
   }
 
+  // Only when the commenter asked for it; this is the one record in KV that links a comment to an account (see replyNotify.ts).
+  // A failure here must not turn a sent comment into an error.
+  let notifyReplies = body.notifyReplies === true && replyNotificationsEnabled(env);
+  if (notifyReplies) {
+    try {
+      await subscribe(env, post.chat_id, sent.message_id, { u: user.id, l: auth.locale, t: post.message_id });
+    } catch (err) {
+      notifyReplies = false;
+      console.error("reply subscription failed", err instanceof Error ? err.message : err);
+    }
+  }
+
   await sendAdminLog(env, tg, {
     channelId: auth.target.channelId,
     postId: auth.target.postId,
@@ -182,6 +198,7 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
     threadUrl: threadUrl(post.chat_id, post.message_id),
     author,
     nickname: nick.nickname,
+    notifyReplies,
   } satisfies CommentResult);
 }
 

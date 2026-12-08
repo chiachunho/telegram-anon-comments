@@ -42,6 +42,8 @@ interface WebAppUser {
   id: number;
   /** IETF language tag of the user's Telegram app language; optional */
   language_code?: string;
+  /** True if the user has allowed the bot to message them (Bot API 6.9+) */
+  allows_write_to_pm?: boolean;
 }
 
 interface TelegramWebApp {
@@ -65,6 +67,8 @@ interface TelegramWebApp {
   setBackgroundColor(color: ThemeColorKey | string): void;
   setBottomBarColor?(color: ThemeColorKey | string): void;
   showAlert(message: string, callback?: () => void): void;
+  /** Bot API 6.9+. Native popup asking the user to let the bot message them */
+  requestWriteAccess?(callback?: (granted: boolean) => void): void;
   openTelegramLink(url: string): void;
 }
 

@@ -64,6 +64,8 @@ jobs:
       VAR_MAX_LENGTH: ${{ vars.MAX_LENGTH }}
       VAR_RATE_LIMIT_SECONDS: ${{ vars.RATE_LIMIT_SECONDS }}
       VAR_INIT_DATA_MAX_AGE: ${{ vars.INIT_DATA_MAX_AGE }}
+      VAR_REPLY_NOTIFICATIONS: ${{ vars.REPLY_NOTIFICATIONS }}
+      VAR_REPLY_NOTIFY_RETENTION_DAYS: ${{ vars.REPLY_NOTIFY_RETENTION_DAYS }}
     steps:
       - name: Check configuration
         id: config
@@ -136,7 +138,7 @@ jobs:
           echo "Channels: $channels"
 
           args=(--var "CHANNEL_ID:${channels}")
-          for name in CHANNEL_USERNAME MINI_APP_LINK ADMIN_CHAT_ID DEFAULT_LOCALE BUTTON_TEXT ANONYMOUS_NAME RESERVED_NICKNAMES MAX_LENGTH RATE_LIMIT_SECONDS INIT_DATA_MAX_AGE; do
+          for name in CHANNEL_USERNAME MINI_APP_LINK ADMIN_CHAT_ID DEFAULT_LOCALE BUTTON_TEXT ANONYMOUS_NAME RESERVED_NICKNAMES MAX_LENGTH RATE_LIMIT_SECONDS INIT_DATA_MAX_AGE REPLY_NOTIFICATIONS REPLY_NOTIFY_RETENTION_DAYS; do
             value_name="VAR_${name}"
             if [ -n "${!value_name}" ]; then args+=(--var "${name}:${!value_name}"); fi
           done

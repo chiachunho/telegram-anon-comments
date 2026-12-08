@@ -56,6 +56,10 @@ const zhTW = {
   unbannedBy: (name: string) => `已由 ${name} 解除封鎖`,
   cannotDo: "無法執行",
   deleteFailed: "刪除失敗：請確認 bot 在討論群組有「刪除訊息」權限",
+  // Private message to a commenter when their comment gets a reply (per-user)
+  replyNotice: (name: string) => `${name} 回覆了你的匿名留言：`,
+  replyNoticeNoName: "有人回覆了你的匿名留言",
+  viewReply: "查看回覆",
 };
 
 export type Messages = typeof zhTW;
@@ -104,6 +108,9 @@ const en: Messages = {
   unbannedBy: (name) => `Unbanned by ${name}`,
   cannotDo: "Can't do that",
   deleteFailed: "Delete failed: make sure the bot has the “Delete messages” permission in the discussion group",
+  replyNotice: (name) => `${name} replied to your anonymous comment:`,
+  replyNoticeNoName: "Someone replied to your anonymous comment",
+  viewReply: "View reply",
 };
 
 const MESSAGES: Record<Locale, Messages> = { "zh-TW": zhTW, en };

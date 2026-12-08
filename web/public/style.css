@@ -65,6 +65,12 @@ textarea:focus { outline: 2px solid var(--accent); }
 textarea::placeholder { color: var(--hint); }
 .row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
 .row .muted { margin: 0; }
+/* "DM me when someone replies" checkbox */
+label.check {
+  display: flex; align-items: center; gap: 8px; margin: 10px 0 0;
+  font-size: 14px; font-weight: 400; color: var(--text); cursor: pointer;
+}
+label.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--button); }
 .over { color: var(--destructive) !important; }
 .center { text-align: center; padding-top: 18vh; }
 .badge {

@@ -1,5 +1,6 @@
 import { Env, adminChatId, channelIds, isChannel, threadUrl } from "./env";
 import { banKey, userHash } from "./identity";
+import { unsubscribe } from "./replyNotify";
 import { Messages, messages, sharedMessages, userLocale } from "./i18n";
 import { CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, MessageEntity, Telegram, TelegramError, User } from "./telegram";
 
@@ -201,6 +202,8 @@ export async function handleCallback(q: CallbackQuery, env: Env, tg: Telegram): 
           return;
         }
       }
+      // A deleted comment can't get replies; drop its reply notification record if there is one
+      await unsubscribe(env, commentChatId, commentMessageId).catch(() => {});
       // The comment is already deleted; update the log even if the ban state can't be read. Pressing "Ban" again just bans again
       const banned = await isBanned(env, userId).catch(() => false);
       state = { deleted: true, banned };

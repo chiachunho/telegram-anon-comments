@@ -19,6 +19,10 @@ export interface Env {
   MAX_LENGTH?: string;
   RATE_LIMIT_SECONDS?: string;
   INIT_DATA_MAX_AGE?: string;
+  /** "off" turns off private messages to commenters when their comment gets a reply; on by default */
+  REPLY_NOTIFICATIONS?: string;
+  /** Days a reply notification record is kept; empty = 30, "0" = no expiry */
+  REPLY_NOTIFY_RETENTION_DAYS?: string;
 }
 
 export interface PostRef {
@@ -68,6 +72,11 @@ export function postUrl(env: Env, channelId: string, postId: number): string {
  */
 export function threadUrl(discussionChatId: number, threadId: number): string {
   return `https://t.me/c/${internalId(String(discussionChatId))}/${threadId}?thread=${threadId}`;
+}
+
+/** Link to one message inside a post's comment thread, e.g. a reply to an anonymous comment */
+export function replyUrl(discussionChatId: number, messageId: number, threadId: number): string {
+  return `https://t.me/c/${internalId(String(discussionChatId))}/${messageId}?thread=${threadId}`;
 }
 
 /**

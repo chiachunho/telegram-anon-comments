@@ -24,6 +24,9 @@ const zhTW = {
   serverError: "伺服器錯誤",
   captionAdminCanSee: "由 bot 代發，不公開帳號；管理員可查看留言者以處理濫用。",
   caption: "由 bot 代發，不公開帳號。",
+  notifyLabel: "有人回覆時私訊通知我",
+  captionNotify: "為了私訊通知你，伺服器會保存這則留言與你帳號的對應。",
+  notifyDenied: "需要允許 bot 傳訊息給你，才能在有人回覆時通知你。",
   openFromTelegramTitle: "請從 Telegram 開啟",
   openFromTelegram: "請從頻道貼文留言區的「匿名留言」按鈕開啟。",
 };
@@ -51,6 +54,9 @@ const en: UiMessages = {
   serverError: "Server error",
   captionAdminCanSee: "Posted by the bot, account hidden. Admins can see who wrote it to handle abuse.",
   caption: "Posted by the bot, account hidden.",
+  notifyLabel: "DM me when someone replies",
+  captionNotify: "To message you, the server keeps a record linking this comment to your account.",
+  notifyDenied: "Allow the bot to message you to get notified of replies.",
   openFromTelegramTitle: "Open from Telegram",
   openFromTelegram: "Open this from the “Comment anonymously” button in a channel post's comments.",
 };
