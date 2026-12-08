@@ -6,6 +6,7 @@ import { banKey, rateKey, userHash, userTag } from "./identity";
 import { NICKNAME_MAX, displayName, normalizeNickname } from "./nickname";
 import { sendAdminLog } from "./admin";
 import { checkMembership } from "./membership";
+import { Messages, anonymousName, defaultLocale, messages, requestLocale } from "./i18n";
 
 /**
  * Comment format: the first line is the bold nickname, the comment text starts on the second line.
@@ -29,18 +30,23 @@ function fail(status: number, error: ApiErrorCode, message: string): Response {
   return json({ ok: false, error, message } satisfies ApiError, status);
 }
 
-type Auth = { init: InitData; target: PostTarget } | Response;
+type Auth = { init: InitData; target: PostTarget; m: Messages } | Response;
 
-/** Verify the user from `Authorization: tma <initData>` and get the channel and post IDs from the signed start_param */
+/**
+ * Verify the user from `Authorization: tma <initData>` and get the channel and post IDs from the signed start_param.
+ * Messages follow the language the Mini App sends in Accept-Language, then the user's Telegram language.
+ */
 async function authenticate(request: Request, env: Env): Promise<Auth> {
   const header = request.headers.get("authorization") ?? "";
   const match = header.match(/^tma (.+)$/);
-  if (!match) return fail(401, "unauthorized", "請從 Telegram 開啟此頁面");
+  const early = messages(requestLocale(env, request));
+  if (!match) return fail(401, "unauthorized", early.openFromTelegram);
   const init = await validateInitData(match[1], env.BOT_TOKEN, num(env.INIT_DATA_MAX_AGE, 86400));
-  if (!init) return fail(401, "unauthorized", "驗證失敗，請關閉後重新開啟");
+  if (!init) return fail(401, "unauthorized", early.authFailed);
+  const m = messages(requestLocale(env, request, init.user.language_code));
   const target = parseStartParam(env, init.startParam);
-  if (!target) return fail(400, "no_post", "請從貼文留言區的「匿名留言」按鈕開啟");
-  return { init, target };
+  if (!target) return fail(400, "no_post", m.noPost);
+  return { init, target, m };
 }
 
 async function getPost(env: Env, t: PostTarget): Promise<PostRef | null> {
@@ -56,34 +62,33 @@ async function forgetPost(env: Env, t: PostTarget): Promise<void> {
   if (legacy) await env.POSTS.delete(legacy);
 }
 
-const BLOCKED_MESSAGE ="頻道管理員已停止你的匿名留言權限。如有疑問請直接聯絡頻道管理員。";
-
 /**
  * Refuse users Telegram itself would not let comment (see membership.ts).
  * Returns null when allowed. Bot API failures fail closed.
  */
-async function membershipError(env: Env, tg: Telegram, userId: number, t: PostTarget, post: PostRef): Promise<Response | null> {
-  let m;
+async function membershipError(env: Env, tg: Telegram, m: Messages, userId: number, t: PostTarget, post: PostRef): Promise<Response | null> {
+  let r;
   try {
-    m = await checkMembership(tg, userId, t.channelId, post.chat_id);
+    r = await checkMembership(tg, userId, t.channelId, post.chat_id);
   } catch (err) {
     console.error("membership check failed", err instanceof Error ? err.message : err);
-    return fail(502, "telegram_error", "無法確認留言權限，請稍後再試");
+    return fail(502, "telegram_error", m.membershipCheckFailed);
   }
-  if (m.ok) return null;
-  if (m.reason === "restricted") return fail(403, "blocked", "你在這個頻道的討論群組已被限制發言，無法匿名留言。");
-  if (m.reason === "join_group") return fail(403, "not_member", "請先加入這個頻道的討論群組，才能留言。");
-  return fail(403, "not_member", "你目前不是這個頻道的成員，無法留言。");
+  if (r.ok) return null;
+  if (r.reason === "restricted") return fail(403, "blocked", m.restricted);
+  if (r.reason === "join_group") return fail(403, "not_member", m.joinGroup);
+  return fail(403, "not_member", m.notMember);
 }
 
 export async function handlePost(request: Request, env: Env, tg: Telegram): Promise<Response> {
   const auth = await authenticate(request, env);
   if (auth instanceof Response) return auth;
+  const { m } = auth;
   const hash = await userHash(env, auth.init.user.id);
-  if (await env.POSTS.get(banKey(hash))) return fail(403, "blocked", BLOCKED_MESSAGE);
+  if (await env.POSTS.get(banKey(hash))) return fail(403, "blocked", m.banned);
   const post = await getPost(env, auth.target);
-  if (!post) return fail(404, "not_found", "這篇貼文目前不開放匿名留言");
-  const denied = await membershipError(env, tg, auth.init.user.id, auth.target, post);
+  if (!post) return fail(404, "not_found", m.postClosed);
+  const denied = await membershipError(env, tg, m, auth.init.user.id, auth.target, post);
   if (denied) return denied;
   return json({
     ok: true,
@@ -92,8 +97,9 @@ export async function handlePost(request: Request, env: Env, tg: Telegram): Prom
     maxLength: num(env.MAX_LENGTH, 1000),
     tag: await userTag(env, auth.init.user.id),
     nicknameMax: NICKNAME_MAX,
-    anonymousName: env.ANONYMOUS_NAME || "匿名",
+    anonymousName: anonymousName(env),
     adminCanSee: adminChatId(env) !== null,
+    defaultLocale: defaultLocale(env),
   } satisfies PostInfo);
 }
 
@@ -101,28 +107,29 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
   const auth = await authenticate(request, env);
   if (auth instanceof Response) return auth;
   const user = auth.init.user;
+  const { m } = auth;
 
   let body: { [K in keyof CommentRequest]?: unknown };
   try {
     body = await request.json();
   } catch {
-    return fail(400, "bad_request", "格式錯誤");
+    return fail(400, "bad_request", m.badRequest);
   }
   const text = typeof body.text === "string" ? body.text.replace(/\r\n/g, "\n").trim() : "";
   const maxLength = num(env.MAX_LENGTH, 1000);
-  if (!text) return fail(400, "empty", "留言不能是空的");
-  if ([...text].length > maxLength) return fail(400, "too_long", `留言最多 ${maxLength} 字`);
+  if (!text) return fail(400, "empty", m.empty);
+  if ([...text].length > maxLength) return fail(400, "too_long", m.tooLong(maxLength));
 
-  const nick = normalizeNickname(body.nickname, env);
+  const nick = normalizeNickname(body.nickname, env, m);
   if (!nick.ok) return fail(400, "bad_nickname", nick.message);
 
   const hash = await userHash(env, user.id);
-  if (await env.POSTS.get(banKey(hash))) return fail(403, "blocked", BLOCKED_MESSAGE);
+  if (await env.POSTS.get(banKey(hash))) return fail(403, "blocked", m.banned);
 
   const post = await getPost(env, auth.target);
-  if (!post) return fail(404, "not_found", "這篇貼文目前不開放匿名留言");
+  if (!post) return fail(404, "not_found", m.postClosed);
 
-  const denied = await membershipError(env, tg, user.id, auth.target, post);
+  const denied = await membershipError(env, tg, m, user.id, auth.target, post);
   if (denied) return denied;
 
   // Rate limiting: KV stores only an HMAC of the user ID, never the raw ID
@@ -132,7 +139,7 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
   const last = Number(await env.POSTS.get(rlKey));
   if (last && now - last < limit * 1000) {
     const wait = Math.ceil((limit * 1000 - (now - last)) / 1000);
-    return fail(429, "rate_limited", `留言太頻繁，請 ${wait} 秒後再試`);
+    return fail(429, "rate_limited", m.rateLimited(wait));
   }
   // KV TTLs are at least 60 seconds
   await env.POSTS.put(rlKey, String(now), { expirationTtl: Math.max(60, limit) });
@@ -150,10 +157,10 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
     await env.POSTS.delete(rlKey);
     if (err instanceof TelegramError && err.code === 400 && /not found/i.test(err.description)) {
       await forgetPost(env, auth.target);
-      return fail(410, "gone", "這篇貼文已被刪除");
+      return fail(410, "gone", m.gone);
     }
     console.error("sendMessage failed", err instanceof Error ? err.message : err);
-    return fail(502, "telegram_error", "送出失敗，請稍後再試");
+    return fail(502, "telegram_error", m.sendFailed);
   }
 
   await sendAdminLog(env, tg, {
@@ -179,7 +186,7 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
 }
 
 /** Return a readable message when the API hits an unexpected error (e.g. over the KV daily write quota) */
-export function internalError(err: unknown): Response {
+export function internalError(env: Env, request: Request, err: unknown): Response {
   console.error("api error", err instanceof Error ? err.message : err);
-  return fail(503, "unavailable", "系統暫時無法處理，請稍後再試");
+  return fail(503, "unavailable", messages(requestLocale(env, request)).unavailable);
 }

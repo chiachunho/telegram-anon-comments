@@ -57,6 +57,7 @@ jobs:
       VAR_CHANNEL_USERNAME: ${{ vars.CHANNEL_USERNAME }}
       VAR_MINI_APP_LINK: ${{ vars.MINI_APP_LINK }}
       VAR_ADMIN_CHAT_ID: ${{ vars.ADMIN_CHAT_ID }}
+      VAR_DEFAULT_LOCALE: ${{ vars.DEFAULT_LOCALE }}
       VAR_BUTTON_TEXT: ${{ vars.BUTTON_TEXT }}
       VAR_ANONYMOUS_NAME: ${{ vars.ANONYMOUS_NAME }}
       VAR_RESERVED_NICKNAMES: ${{ vars.RESERVED_NICKNAMES }}
@@ -135,7 +136,7 @@ jobs:
           echo "Channels: $channels"
 
           args=(--var "CHANNEL_ID:${channels}")
-          for name in CHANNEL_USERNAME MINI_APP_LINK ADMIN_CHAT_ID BUTTON_TEXT ANONYMOUS_NAME RESERVED_NICKNAMES MAX_LENGTH RATE_LIMIT_SECONDS INIT_DATA_MAX_AGE; do
+          for name in CHANNEL_USERNAME MINI_APP_LINK ADMIN_CHAT_ID DEFAULT_LOCALE BUTTON_TEXT ANONYMOUS_NAME RESERVED_NICKNAMES MAX_LENGTH RATE_LIMIT_SECONDS INIT_DATA_MAX_AGE; do
             value_name="VAR_${name}"
             if [ -n "${!value_name}" ]; then args+=(--var "${name}:${!value_name}"); fi
           done

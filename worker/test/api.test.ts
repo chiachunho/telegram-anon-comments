@@ -33,6 +33,7 @@ describe("GET /api/post", () => {
       nicknameMax: 16,
       anonymousName: "匿名",
       adminCanSee: false,
+      defaultLocale: "zh-TW",
     });
   });
 

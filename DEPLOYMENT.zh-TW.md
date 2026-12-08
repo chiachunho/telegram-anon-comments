@@ -163,10 +163,11 @@ npx wrangler login
 | `CHANNEL_ID` | ✅ | 第 4 步取得的頻道 ID。要同時服務多個頻道（例如正式＋測試）就用逗號分隔，第一個是主要頻道 | `-1001234567890` 或 `-100111,-100222` |
 | `CHANNEL_USERNAME` | | **主要頻道**若是公開頻道，填它的 username（不含 `@`），用來產生「回到貼文」連結。私人頻道留空。其他頻道一律用 `t.me/c/...` 連結 | `mychannel` |
 | `MINI_APP_LINK` | ✅ | Mini App 直連網址。第 6 步才會拿到，先保留預設值 | `https://t.me/my_comment_bot/comment` |
-| `BUTTON_TEXT` | | 留言區按鈕的文字 | `匿名留言` |
-| `ANONYMOUS_NAME` | | 沒有暱稱時，留言第一行顯示的粗體名稱 | `匿名` |
+| `DEFAULT_LOCALE` | | 所有人看到同一份的文字（留言區的按鈕與提示、匿名名稱、管理員記錄）用的語言，也是使用者語言不支援時的備援：`zh-TW` 或 `en`。Mini App 本身依每個人的語言顯示 | `zh-TW`（預設） |
+| `BUTTON_TEXT` | | 留言區按鈕的文字。留空則用 `DEFAULT_LOCALE` 的文字 | `匿名留言` / `Comment anonymously` |
+| `ANONYMOUS_NAME` | | 沒有暱稱時，留言第一行顯示的粗體名稱。留空則用 `DEFAULT_LOCALE` 的文字 | `匿名` / `Anonymous` |
 | `ADMIN_CHAT_ID` | | 管理員記錄群組的 ID，見[第 8 步](#8-選用管理員記錄群組)。留空則完全匿名、沒有記錄 | `-1009876543210` |
-| `RESERVED_NICKNAMES` | | 額外禁止的暱稱字詞，逗號分隔。內建已擋管理員、官方、admin、bot、匿名、頻道 username 等 | `小編,站長` |
+| `RESERVED_NICKNAMES` | | 額外禁止的暱稱字詞，逗號分隔。內建已擋管理員、官方、admin、bot、各語言的匿名名稱（匿名、Anonymous）、頻道 username 等 | `小編,站長` |
 | `MAX_LENGTH` | | 留言字數上限（以字元計，emoji 算一個字） | `1000` |
 | `RATE_LIMIT_SECONDS` | | 同一個人兩則留言的最短間隔（秒） | `30` |
 | `INIT_DATA_MAX_AGE` | | Mini App 打開後多久內可以送出（秒）。超過要重新打開 | `86400` |
@@ -506,7 +507,7 @@ GitHub repo → **Settings** → **Secrets and variables** → **Actions**。
 | `MINI_APP_LINK` | ✅ | `https://t.me/<bot>/<app>` | `[vars]` |
 | `CHANNEL_USERNAME` | | 公開頻道 username | `[vars]` |
 | `ADMIN_CHAT_ID` | | 管理員記錄群組 ID | `[vars]` |
-| `BUTTON_TEXT`、`ANONYMOUS_NAME`、`RESERVED_NICKNAMES`、`MAX_LENGTH`、`RATE_LIMIT_SECONDS`、`INIT_DATA_MAX_AGE` | | 見 [5.3](#53-填寫設定) | `[vars]` |
+| `DEFAULT_LOCALE`、`BUTTON_TEXT`、`ANONYMOUS_NAME`、`RESERVED_NICKNAMES`、`MAX_LENGTH`、`RATE_LIMIT_SECONDS`、`INIT_DATA_MAX_AGE` | | 見 [5.3](#53-填寫設定) | `[vars]` |
 
 部署時 `CHANNEL_ID` = `PROD_CHANNEL_ID,TEST_CHANNEL_ID`（沒設的略過），**同一個 Worker、同一個 bot 同時服務兩個頻道**，兩邊的留言區都會有按鈕、都能留言。兩個都沒設時，退回使用舊的 `CHANNEL_ID` variable。
 
@@ -570,6 +571,7 @@ curl -H "x-debug-token: <DEBUG_TOKEN>" https://<WORKER_URL>/debug/health
 - bot 在頻道是否為管理員且能編輯訊息、在討論群組是否為管理員且能刪除訊息
 - `ADMIN_CHAT_ID` 是否誤填成頻道或討論群組、bot 是否在記錄群組裡
 - `MINI_APP_LINK` 是否屬於這個 bot
+- `DEFAULT_LOCALE` 是否為支援的語言
 - KV 能否讀取、目前有幾篇貼文開放留言
 
 回應只有設定與權限狀態，不含 bot token、留言內容或使用者資料。全部通過回 200，否則回 500。

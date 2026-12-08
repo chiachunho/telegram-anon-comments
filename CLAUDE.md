@@ -13,7 +13,7 @@ npm run build:web   # Compile the Mini App (wrangler deploy / dev run this autom
 
 ## Documentation
 
-Docs are English first, with a Traditional Chinese (Taiwan) copy: `README.md` / `README.zh-TW.md` and `DEPLOYMENT.md` / `DEPLOYMENT.zh-TW.md`. A change to one updates the other in the same commit. Code comments, test names and operator-facing output (CI logs, `/debug/health`) are in English; text shown to Telegram users stays in Chinese, and docs quote it in Chinese with an English gloss.
+Docs are English first, with a Traditional Chinese (Taiwan) copy: `README.md` / `README.zh-TW.md` and `DEPLOYMENT.md` / `DEPLOYMENT.zh-TW.md`. A change to one updates the other in the same commit. Code comments, test names and operator-facing output (CI logs, `/debug/health`) are in English. Text shown to Telegram users lives in the dictionaries in `worker/src/i18n.ts` and `web/src/i18n.ts`, with a Traditional Chinese (`zh-TW`) and an English (`en`) entry for every string; add or change both together. Docs quote that text in Chinese with an English gloss.
 
 ## Git conventions
 

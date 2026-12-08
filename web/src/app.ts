@@ -1,5 +1,7 @@
 import type { ApiError, ApiErrorCode, CommentRequest, CommentResult, PostInfo } from "../../shared/api";
-import { loadNickname, saveNickname } from "./nicknameStore";
+import type { Locale } from "../../shared/locale";
+import { loadItem, saveItem } from "./storage";
+import { LocaleSource, SUPPORTED, UiMessages, htmlLang, initialLocale, loadChosenLocale, saveChosenLocale, uiMessages } from "./i18n";
 
 type View = "loading" | "error" | "form" | "done";
 const VIEWS: View[] = ["loading", "error", "form", "done"];
@@ -33,30 +35,76 @@ const ui = {
   errorBadge: el("error-badge"),
   back: el<HTMLButtonElement>("back"),
   again: el<HTMLButtonElement>("again"),
+  lang: el<HTMLSelectElement>("lang"),
 };
+
+const NICKNAME_KEY = "nickname";
 
 const state = {
   maxLength: 1000,
   postUrl: "",
   tag: "",
-  anonymousName: "匿名",
+  anonymousName: "",
   nicknameMax: 16,
   sending: false,
   /** Nickname last saved to CloudStorage; not rewritten if unchanged */
   savedNickname: "",
+  adminCanSee: false,
+  locale: "zh-TW" as Locale,
+  localeSource: "fallback" as LocaleSource,
+  /** How to redraw the error view in another language; API messages need a new request, see onLocaleChange */
+  error: null as null | { fromApi: boolean; render: (t: UiMessages) => { title: string; message: string; danger: boolean } },
 };
 
-function showError(message: string, { title = "無法留言", danger = false } = {}) {
-  ui.errorTitle.textContent = title;
-  ui.errorMessage.textContent = message;
-  ui.errorBadge.classList.toggle("danger", danger);
+/** Text in the current language */
+let t: UiMessages = uiMessages(state.locale);
+
+function showError(
+  render: (t: UiMessages) => { title?: string; message: string; danger?: boolean },
+  fromApi = false,
+) {
+  state.error = { fromApi, render: (m) => ({ title: m.cantComment, danger: false, ...render(m) }) };
+  const e = state.error.render(t);
+  ui.errorTitle.textContent = e.title;
+  ui.errorMessage.textContent = e.message;
+  ui.errorBadge.classList.toggle("danger", e.danger);
   for (const v of VIEWS) el(v).hidden = v !== "error";
 }
 
 function showFailure(err: unknown) {
-  const f = err instanceof ApiFailure ? err : new ApiFailure("發生錯誤", "unknown");
-  if (f.code === "blocked") showError(f.message, { title: "你已無法在此頻道留言", danger: true });
-  else showError(f.message);
+  const f = err instanceof ApiFailure ? err : null;
+  if (!f) showError((m) => ({ message: m.genericError }));
+  else if (f.code === "blocked") showError((m) => ({ message: f.message, title: m.blockedTitle, danger: true }), true);
+  else showError(() => ({ message: f.message }), true);
+}
+
+/** Fill the static text in index.html (data-i18n / data-i18n-placeholder) */
+function applyStaticText() {
+  document.documentElement.lang = htmlLang(state.locale);
+  for (const node of document.querySelectorAll<HTMLElement>("[data-i18n]")) {
+    node.textContent = String(t[node.dataset.i18n as keyof UiMessages]);
+  }
+  for (const node of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-i18n-placeholder]")) {
+    node.placeholder = String(t[node.dataset.i18nPlaceholder as keyof UiMessages]);
+  }
+  ui.lang.setAttribute("aria-label", t.languageLabel);
+  if (state.error && !state.error.fromApi) {
+    const e = state.error.render(t);
+    ui.errorTitle.textContent = e.title;
+    ui.errorMessage.textContent = e.message;
+  }
+}
+
+function fillLanguageMenu() {
+  ui.lang.replaceChildren(
+    ...SUPPORTED.map((l) => {
+      const option = document.createElement("option");
+      option.value = l;
+      option.textContent = uiMessages(l).langName;
+      return option;
+    }),
+  );
+  ui.lang.value = state.locale;
 }
 
 /** Same normalization as the server (NFKC, collapsed whitespace) so the preview matches what is shown */
@@ -70,10 +118,11 @@ function commentLength(): number {
 
 function start(tg: TelegramWebApp) {
   function show(name: View) {
+    if (name !== "error") state.error = null;
     for (const v of VIEWS) el(v).hidden = v !== name;
     if (!tg.MainButton) return;
     if (name === "form") {
-      tg.MainButton.setText("送出");
+      tg.MainButton.setText(t.send);
       tg.MainButton.show();
       updateButton();
     } else {
@@ -86,16 +135,21 @@ function start(tg: TelegramWebApp) {
     try {
       res = await fetch(path, {
         ...init,
-        headers: { ...(init.headers as Record<string, string> | undefined), authorization: `tma ${tg.initData}` },
+        headers: {
+          ...(init.headers as Record<string, string> | undefined),
+          authorization: `tma ${tg.initData}`,
+          // The server answers in this language
+          "accept-language": state.locale,
+        },
       });
     } catch {
-      throw new ApiFailure("網路連線失敗，請稍後再試", "network");
+      throw new ApiFailure(t.networkError, "network");
     }
     const data = (await res.json().catch(() => null)) as (T & { ok: true }) | ApiError | null;
-    if (!data) throw new ApiFailure("伺服器錯誤", "unknown");
+    if (!data) throw new ApiFailure(t.serverError, "unknown");
     if (!res.ok || !data.ok) {
       const e = data as ApiError;
-      throw new ApiFailure(e.message || "發生錯誤", e.error ?? "unknown");
+      throw new ApiFailure(e.message || t.genericError, e.error ?? "unknown");
     }
     return data;
   }
@@ -108,9 +162,7 @@ function start(tg: TelegramWebApp) {
     }
     const nick = currentNickname();
     ui.tag.hidden = !nick;
-    ui.nicknameHelp.textContent = nick
-      ? `留言會顯示為「${nick} #${state.tag}」。#${state.tag} 是你專屬的代碼，別人無法冒用同一個暱稱。`
-      : `不填就顯示為「${state.anonymousName}」，你的每則留言彼此無法被串在一起。`;
+    ui.nicknameHelp.textContent = nick ? t.nicknameHelpSet(nick, state.tag) : t.nicknameHelpEmpty(state.anonymousName);
   }
 
   function updateButton() {
@@ -145,7 +197,7 @@ function start(tg: TelegramWebApp) {
       tg.HapticFeedback?.notificationOccurred("success");
       // Remember the nickname only after a successful comment (the server-normalized version); close only after saving so the save isn't cut off
       if (result.nickname !== state.savedNickname) {
-        await saveNickname(tg, result.nickname);
+        await saveItem(tg, NICKNAME_KEY, result.nickname);
         state.savedNickname = result.nickname;
       }
       ui.nickname.value = result.nickname;
@@ -158,7 +210,7 @@ function start(tg: TelegramWebApp) {
       tg.close();
     } catch (err) {
       tg.HapticFeedback?.notificationOccurred("error");
-      const f = err instanceof ApiFailure ? err : new ApiFailure("發生錯誤", "unknown");
+      const f = err instanceof ApiFailure ? err : new ApiFailure(t.genericError, "unknown");
       if (f.code === "blocked" || f.code === "not_member" || f.code === "gone" || f.code === "not_found") showFailure(f);
       else tg.showAlert(f.message);
     } finally {
@@ -212,33 +264,87 @@ function start(tg: TelegramWebApp) {
       if (state.postUrl) tg.openTelegramLink(state.postUrl);
     });
 
+    // A language chosen on another device; the local cache already applied may be older
+    void loadChosenLocale(tg).then((chosen) => {
+      if (!chosen || userPicked) return;
+      void saveChosenLocale(undefined, chosen);
+      if (chosen !== state.locale) setLocale(chosen, "chosen");
+    });
+
+    await load();
+  }
+
+  function renderCaption() {
+    ui.caption.textContent = state.adminCanSee ? t.captionAdminCanSee : t.caption;
+  }
+
+  async function load() {
+    show("loading");
+    const asked = state.locale;
     try {
-      const [data, saved] = await Promise.all([api<PostInfo>("/api/post"), loadNickname(tg)]);
+      const [data, saved] = await Promise.all([api<PostInfo>("/api/post"), loadItem(tg, NICKNAME_KEY)]);
       state.maxLength = data.maxLength;
       state.postUrl = data.postUrl;
       state.tag = data.tag;
       state.anonymousName = data.anonymousName;
       state.nicknameMax = data.nicknameMax;
+      state.adminCanSee = data.adminCanSee;
+      // Neither the device nor Telegram language is supported: use the deployment's default
+      if (state.localeSource === "fallback" && data.defaultLocale !== state.locale) setLocale(data.defaultLocale, "fallback");
       // The real length is counted in characters by updateNickname; this only leaves room for emoji (two UTF-16 units each)
       ui.nickname.maxLength = data.nicknameMax * 2;
       ui.nickname.placeholder = data.anonymousName;
       ui.nickname.value = saved;
       state.savedNickname = saved;
       ui.tag.textContent = `#${data.tag}`;
-      ui.caption.textContent = data.adminCanSee
-        ? "留言由 bot 代為發出、不會公開你的帳號，但頻道管理員可看到留言者身分以處理濫用。"
-        : "留言由 bot 代為發出，不會公開你的帳號。";
+      renderCaption();
       updateNickname();
       show("form");
       ui.text.focus();
     } catch (err) {
+      // The language changed while the request was in flight: ask again so the message matches
+      if (state.locale !== asked) return load();
       showFailure(err);
     }
   }
 
+  onLocaleChange = () => {
+    if (!el("form").hidden) {
+      tg.MainButton?.setText(t.send);
+      updateNickname();
+      renderCaption();
+    } else if (!el("error").hidden && state.error?.fromApi && !state.sending) {
+      // Error messages come from the server in the old language; fetch them again
+      void load();
+    }
+  };
+
   void init();
 }
 
+let onLocaleChange: () => void = () => {};
+/** Set once the user picks a language here, so a slower CloudStorage read doesn't override it */
+let userPicked = false;
+
+function setLocale(locale: Locale, source: LocaleSource) {
+  state.locale = locale;
+  state.localeSource = source;
+  t = uiMessages(locale);
+  ui.lang.value = locale;
+  applyStaticText();
+  onLocaleChange();
+}
+
 const tg = window.Telegram?.WebApp;
+const first = initialLocale(tg);
+setLocale(first.locale, first.source);
+fillLanguageMenu();
+ui.lang.addEventListener("change", () => {
+  const locale = ui.lang.value as Locale;
+  userPicked = true;
+  setLocale(locale, "chosen");
+  void saveChosenLocale(tg, locale);
+});
+
 if (tg?.initData) start(tg);
-else showError("請從頻道貼文留言區的「匿名留言」按鈕開啟。", { title: "請從 Telegram 開啟" });
+else showError((m) => ({ title: m.openFromTelegramTitle, message: m.openFromTelegram }));
