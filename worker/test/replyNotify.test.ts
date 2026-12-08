@@ -3,7 +3,7 @@ import { handleComment } from "../src/api";
 import { handleWebhook } from "../src/webhook";
 import { Telegram } from "../src/telegram";
 import { decryptSubscription, replyKey, retentionSeconds } from "../src/replyNotify";
-import { ADMIN_CHAT_ID, Call, GROUP_ID, WEBHOOK_SECRET, apiTelegram, fakeTelegram, makeEnv, userInit } from "./helpers";
+import { ADMIN_CHAT_ID, Call, GROUP_ID, WEBHOOK_SECRET, apiTelegram, fakeTelegram, makeEnv, userInit, userInitWith } from "./helpers";
 
 const BOT_ID = 123456;
 const COMMENT_ID = 777;
@@ -174,5 +174,28 @@ describe("reply notifications: sending", () => {
     });
     await handleWebhook(req, env, new Telegram("t", fetcher));
     expect(env.POSTS.store.has(replyKey(GROUP_ID, COMMENT_ID))).toBe(false);
+  });
+});
+
+describe("reply notifications: admin log", () => {
+  async function logText(notifyReplies: boolean, user: Record<string, unknown> = { id: 42, first_name: "Real" }) {
+    const env = await seeded();
+    env.ADMIN_CHAT_ID = String(ADMIN_CHAT_ID);
+    const { calls, fetcher } = apiTelegram();
+    await handleComment(
+      new Request("https://x/api/comment", {
+        method: "POST",
+        headers: { authorization: `tma ${await userInitWith("10", user)}`, "content-type": "application/json" },
+        body: JSON.stringify({ text: "hello", notifyReplies }),
+      }),
+      env,
+      new Telegram("t", fetcher),
+    );
+    return calls.find((c) => c.body.chat_id === String(ADMIN_CHAT_ID))!.body.text as string;
+  }
+
+  it("marks comments whose author asked for reply DMs, and only those", async () => {
+    expect(await logText(true)).toBe("貼文 #10 · 匿名 · 🔔 回覆通知\nReal · ID 42\n──────────\nhello");
+    expect(await logText(false)).toBe("貼文 #10 · 匿名\nReal · ID 42\n──────────\nhello");
   });
 });

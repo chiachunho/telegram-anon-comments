@@ -187,10 +187,8 @@ describe("admin log", () => {
     expect(calls).toHaveLength(2);
     const log = calls[1].body;
     expect(log.chat_id).toBe(String(ADMIN_CHAT_ID));
-    expect(log.text).toContain("貼文 #10");
-    expect(log.text).toContain(`暱稱：小藍 #${await userTag(env, 42)}`);
-    expect(log.text).toContain("留言者：Real Person");
-    expect(log.text).toContain("@realp · ID 42");
+    expect(log.text).toBe(`貼文 #10 · 小藍 #${await userTag(env, 42)}\nReal Person · @realp · ID 42\n──────────\nhello`);
+    expect(log.entities[0]).toEqual({ type: "bold", offset: 0, length: "貼文 #10".length });
     expect(log.text.endsWith("hello")).toBe(true);
     expect(log.parse_mode).toBeUndefined();
     const kb = log.reply_markup.inline_keyboard;

@@ -189,6 +189,7 @@ export async function handleComment(request: Request, env: Env, tg: Telegram): P
     nickname: nick.nickname,
     user,
     text,
+    notifyReplies,
   });
 
   // Nicknames aren't stored on the server; return the normalized value for the Mini App to save in the user's Telegram CloudStorage

@@ -24,6 +24,8 @@ export interface CommentRecord {
   nickname: string;
   user: User;
   text: string;
+  /** The commenter asked for a private message when someone replies */
+  notifyReplies: boolean;
 }
 
 function personName(m: Messages, user: User): string {
@@ -51,16 +53,13 @@ export function buildLog(env: Env, r: CommentRecord) {
   const m = sharedMessages(env);
   // Name the channel when serving more than one
   const where = channelIds(env).length > 1 ? m.logWhereMulti(r.channelId, r.postId) : m.logWhere(r.postId);
-  const header = [
-    `${m.logTitle} · ${where}`,
-    r.nickname ? m.logNickname(r.author) : m.logNoNickname(r.author),
-    m.logCommenter(personName(m, r.user)),
-    `${r.user.username ? `@${r.user.username}` : m.noUsername} · ID ${r.user.id}`,
-    SEPARATOR,
-  ].join("\n");
+  // Two lines: where and how it was shown (bold where), then who wrote it
+  const shown = [where, r.author, ...(r.notifyReplies ? [m.logNotify] : [])].join(" · ");
+  const who = [personName(m, r.user), ...(r.user.username ? [`@${r.user.username}`] : []), `ID ${r.user.id}`].join(" · ");
+  const header = [shown, who, SEPARATOR].join("\n");
   // Comments can be long (with a large MAX_LENGTH); with the header they could exceed Telegram's 4096-character limit
   const text = `${header}\n${truncate(r.text, LOG_MAX - header.length - 1)}`;
-  const entities: MessageEntity[] = [{ type: "bold", offset: 0, length: m.logTitle.length }];
+  const entities: MessageEntity[] = [{ type: "bold", offset: 0, length: where.length }];
   return { text, entities };
 }
 
