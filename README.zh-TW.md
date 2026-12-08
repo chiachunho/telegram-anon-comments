@@ -1,0 +1,96 @@
+# Telegram 頻道匿名留言（Mini App）
+
+[English](README.md) | **繁體中文**
+
+讓頻道讀者透過 Telegram Mini App 匿名留言，留言由 bot 代為發到貼文的留言區。
+
+```
+頻道貼文 ──(自動轉發)──▶ 討論群組
+                             │ bot 記下「貼文 ID → 群組訊息 ID」(KV)，
+                             │ 並回覆一則附「匿名留言」按鈕的訊息（留言區第一則）
+                             ▼
+https://t.me/<bot>/<app>?startapp=<頻道ID>_<貼文ID>
+   ▼
+Mini App（web/）── Authorization: tma <initData> ──▶ Worker /api/comment
+                                                       │ 驗證 initData 簽章、限流
+                                                       ▼
+                                   sendMessage 回覆討論群組那則轉發訊息
+                                   → 留言出現在原貼文底下
+```
+
+- 按鈕是一般 URL 按鈕，連到 Mini App 的直連網址（群組訊息不能放 `web_app` 按鈕）。
+- 貼文 ID 從 **Telegram 簽名過的 `start_param`** 取得，前端無法竄改。
+- 使用者身分由 `initData` 的 HMAC 驗證，不需要 captcha；限流用使用者 ID 的 HMAC，不存原始 ID。
+- 網頁與 API 由同一個 Cloudflare Worker 提供（Workers Static Assets），不用處理 CORS。
+- 留言者可以設定**暱稱**，顯示為粗體的 `暱稱 #3F2A`。`#3F2A` 由帳號算出、每人固定，別人無法冒用同一個暱稱；不填則顯示「匿名」，每則留言彼此無法串連。
+- 選用的**管理員記錄群組**（`ADMIN_CHAT_ID`）：每則留言都會在這裡記錄真實帳號，並提供「刪除留言」「封鎖此人」按鈕。
+- Mini App 的配色跟著使用者的 Telegram 主題（含深色模式）。
+
+## 專案結構
+
+```
+worker/   Cloudflare Worker（TypeScript）
+  src/index.ts     路由
+  src/webhook.ts   Telegram webhook：記錄 ID 對應、在留言區放按鈕、/enable
+  src/api.ts       /api/post、/api/comment
+  src/admin.ts     管理員記錄群組：記錄、刪除留言、封鎖
+  src/nickname.ts  暱稱驗證與顯示
+  src/identity.ts  由使用者 ID 衍生的 hash 與代碼
+  src/initData.ts  Mini App initData 驗證
+  src/debug.ts     GET /debug/health 健康檢查（需 DEBUG_TOKEN）
+  test/            vitest 測試
+web/      Mini App（TypeScript）
+  src/app.ts       前端邏輯，部署時由 esbuild 編譯成 public/app.js
+  src/telegram.d.ts  Telegram Mini App API 型別
+  public/          index.html、style.css（以及編譯產物 app.js，不進 git）
+shared/
+  api.ts           Worker 與 Mini App 共用的 API 型別
+```
+
+全部程式都是 TypeScript。`wrangler deploy` / `wrangler dev` 會先自動執行 `npm run build:web` 編譯前端。
+
+## 部署
+
+完整步驟（建立 bot、Mini App、Cloudflare Worker、webhook、驗證清單與疑難排解）請見 **[DEPLOYMENT.zh-TW.md](DEPLOYMENT.zh-TW.md)**。
+
+push 到 `main` 會由 GitHub Actions 自動部署（`.github/workflows/ci.yml`），需要的 secrets / variables 見 [DEPLOYMENT.zh-TW.md 第 12 步](DEPLOYMENT.zh-TW.md#12-用-github-actions-自動部署)。讓 Claude Code 能直接查 log 與健康狀態的環境設定見[第 13 步](DEPLOYMENT.zh-TW.md#13-讓-claude-協助除錯)。
+
+簡要流程：
+
+1. @BotFather 建立 bot，把 bot 加為頻道管理員（編輯訊息）與討論群組管理員
+2. `wrangler kv namespace create POSTS`，填寫 `wrangler.toml`，`wrangler deploy`
+3. `wrangler secret put BOT_TOKEN`、`wrangler secret put WEBHOOK_SECRET`
+4. @BotFather `/newapp` 建立 Mini App 指向 Worker 網址，把直連網址填進 `MINI_APP_LINK` 後再部署一次
+5. `setWebhook` 指向 `https://<worker>/telegram`
+6. （選用）建立管理員記錄群組，把 ID 填進 `ADMIN_CHAT_ID`
+
+## 管理
+
+- **舊貼文**：bot 上線前的貼文沒有 ID 對應。到討論群組找到那則自動轉發的訊息，
+  以管理員身分**回覆它**並輸入 `/enable`，bot 會補上對應、在留言區回覆附按鈕的訊息，並拿掉舊版加在貼文上的按鈕（指令訊息會自動刪除）。
+- **管理員記錄群組**（有設定 `ADMIN_CHAT_ID` 時）：每則留言一筆記錄，可直接按「刪除留言」「封鎖此人」「解除封鎖」。
+- **入口在留言區**：頻道貼文本身不加 inline 按鈕，因為貼文帶 inline 按鈕時 Telegram App 會隱藏原生的留言入口與即時留言數。匿名留言的按鈕放在留言區第一則（bot 的回覆），相簿也一樣。
+- **關閉某篇的留言**：`npx wrangler kv key delete --binding POSTS post:<貼文ID>`。
+
+## 匿名性與防濫用
+
+- 留言只對 Telegram **其他使用者**匿名。
+  - **沒設定 `ADMIN_CHAT_ID`**：Worker 不記錄留言者身分，KV 只存使用者 ID 的 HMAC（限流、封鎖用）。
+  - **有設定 `ADMIN_CHAT_ID`**：每則留言的真實帳號會留在管理員記錄群組，Mini App 會明確告知使用者「頻道管理員可看到留言者身分」。
+  - 部署者仍可修改程式記錄身分，讀者需信任部署者。
+- 暱稱的 `#代碼` 是 `HMAC(BOT_TOKEN, 使用者 ID)` 的前 4 碼，無法反推出帳號。有暱稱的留言可以被串在一起，這是暱稱的用意；不想被串連的人可以不填。
+- 暱稱**不存在伺服器**：存在使用者自己的 Telegram CloudStorage（跟著帳號同步到所有裝置），每次留言時由 Mini App 帶上，伺服器只驗證、不保存。舊版 Telegram 不支援 CloudStorage 時退回該裝置的 localStorage。
+- 暱稱禁止 `#`、`@`、網址、控制字元和保留字（管理員、官方、admin…），可用 `RESERVED_NICKNAMES` 追加。
+- 留言內容以純文字送出：不設 `parse_mode`，名稱的粗體用 `entities` 指定位置，留言裡的 `*`、`<b>` 等符號不會變成格式。也關閉了連結預覽。
+- 限流：同一人 `RATE_LIMIT_SECONDS` 秒內只能留一則。
+- 管理員可在記錄群組刪除留言、封鎖或解除封鎖；被封鎖的人打開 Mini App 會看到無法留言的說明。
+
+## 開發
+
+```bash
+cd worker
+npm test            # 單元測試
+npm run typecheck   # Worker 與前端的型別檢查
+npm run build:web   # 只編譯前端（wrangler deploy / dev 會自動執行）
+npx wrangler dev    # 本機開發；Mini App 需透過 HTTPS 網址從 Telegram 開啟，可搭配 cloudflared tunnel
+```
