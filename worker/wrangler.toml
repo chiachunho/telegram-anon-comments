@@ -1,0 +1,52 @@
+name = "telegram-anon-comments"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Before deploying (wrangler deploy / dev), compile web/src/app.ts to web/public/app.js
+[build]
+command = "npm run build:web"
+
+# The Mini App static pages (web/public) and the API are served by the same Worker; /api/* and /telegram go to the code
+[assets]
+directory = "../web/public"
+run_worker_first = ["/api/*", "/debug/*", "/telegram"]
+
+# Workers Logs: keep console.error messages on Cloudflare (dashboard Workers → Logs, retained for a few days).
+# invocation_logs stays off so request details aren't logged for every request; the code itself never logs comment text or user IDs.
+[observability]
+enabled = true
+
+  [observability.logs]
+  invocation_logs = false
+
+[[kv_namespaces]]
+binding = "POSTS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+# Channels served (numeric IDs starting with -100). Separate multiple channels with commas, e.g. production + test: "-100111,-100222"
+# The first is the primary channel. GitHub Actions builds this from PROD_CHANNEL_ID / TEST_CHANNEL_ID.
+CHANNEL_ID = "-1001234567890"
+# If the primary (first) channel is public, its username (without @), used for "back to post" links; leave empty for private channels.
+# Other channels always use t.me/c/... links.
+CHANNEL_USERNAME = ""
+# Mini App direct link, created with @BotFather /newapp:https://t.me/<bot_username>/<app_short_name>
+MINI_APP_LINK = "https://t.me/your_bot/comment"
+BUTTON_TEXT = "匿名留言"
+# Name shown when there is no nickname (bold, on the first line of the comment)
+ANONYMOUS_NAME = "匿名"
+# Admin log group ID (optional). When set, every anonymous comment is logged in this group,
+# with the commenter's real account and "Delete comment" / "Ban this user" buttons. Leave empty for full anonymity with no log.
+# Send /chatid@<bot_username> in the group to get its ID.
+ADMIN_CHAT_ID = ""
+# Extra banned nickname words, comma-separated (built in: 管理員, 官方, admin, bot, 匿名, etc.)
+RESERVED_NICKNAMES = ""
+MAX_LENGTH = "1000"
+RATE_LIMIT_SECONDS = "30"
+# How long initData stays valid (seconds)
+INIT_DATA_MAX_AGE = "86400"
+
+# Secrets (set with `wrangler secret put`, never written here):
+#   BOT_TOKEN
+#   WEBHOOK_SECRET
+#   DEBUG_TOKEN (optional, enables GET /debug/health)

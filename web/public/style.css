@@ -1,0 +1,70 @@
+/*
+ * All colors come from the user's Telegram theme (themeParams).
+ * telegram-web-app.js sets them as --tg-theme-* CSS variables and updates them when the user switches themes.
+ * The fallback values are only used when opened directly in a browser (outside Telegram).
+ */
+:root {
+  --bg: var(--tg-theme-bg-color, #ffffff);
+  --text: var(--tg-theme-text-color, #000000);
+  --hint: var(--tg-theme-hint-color, #6d7277);
+  --link: var(--tg-theme-link-color, #1a6bb0);
+  --button: var(--tg-theme-button-color, #1a6bb0);
+  --button-text: var(--tg-theme-button-text-color, #ffffff);
+  --secondary-bg: var(--tg-theme-secondary-bg-color, #f1f2f5);
+  --section-bg: var(--tg-theme-section-bg-color, var(--secondary-bg));
+  --subtitle: var(--tg-theme-subtitle-text-color, var(--hint));
+  --destructive: var(--tg-theme-destructive-text-color, #c62828);
+  --accent: var(--tg-theme-accent-text-color, var(--link));
+  --separator: var(--tg-theme-section-separator-color, rgba(127, 127, 127, 0.2));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tg]) {
+    --bg: #17212b; --text: #f5f5f5; --hint: #8b9aa8; --link: #6ab3f3;
+    --button: #3d74ae; --secondary-bg: #232e3c; --destructive: #ef6b6b;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
+main { padding: 16px; max-width: 640px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 4px 0 12px; }
+.muted { color: var(--hint); font-size: 14px; margin: 0 0 12px; }
+a { color: var(--link); text-decoration: none; font-size: 14px; }
+label { display: block; font-size: 14px; font-weight: 500; color: var(--subtitle); margin-bottom: 6px; }
+.field {
+  display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 12px;
+  background: var(--secondary-bg);
+}
+.field:focus-within { outline: 2px solid var(--accent); }
+.field input {
+  flex: 1; min-width: 0; min-height: 46px; border: none; outline: none;
+  background: transparent; color: var(--text); font: inherit;
+}
+.field input::placeholder { color: var(--hint); }
+.tag { color: var(--hint); font-size: 14px; font-weight: 500; }
+.help { margin: 6px 0 16px; color: var(--hint); font-size: 13px; line-height: 1.5; }
+.caption { margin: 20px 0 0; color: var(--hint); font-size: 12px; line-height: 1.5; text-align: center; }
+textarea {
+  width: 100%; resize: vertical; min-height: 180px; padding: 12px;
+  border: none; border-radius: 12px; outline: none;
+  background: var(--secondary-bg); color: var(--text); font: inherit;
+}
+textarea:focus { outline: 2px solid var(--accent); }
+textarea::placeholder { color: var(--hint); }
+.row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.row .muted { margin: 0; }
+.over { color: var(--destructive) !important; }
+.center { text-align: center; padding-top: 18vh; }
+.badge {
+  width: 72px; height: 72px; border-radius: 36px; margin: 0 auto 14px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--secondary-bg); color: var(--accent);
+}
+.badge.danger { color: var(--destructive); }
+button {
+  display: block; width: 100%; min-height: 50px; margin-top: 12px; padding: 12px; border: none; border-radius: 12px;
+  background: var(--button); color: var(--button-text); font: inherit; font-weight: 600;
+}
+button.secondary { background: var(--secondary-bg); color: var(--text); }
+button:disabled { opacity: .5; }

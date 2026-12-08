@@ -1,0 +1,7 @@
+node_modules/
+.wrangler/
+.dev.vars
+dist/
+# esbuild output (compiled from web/src/app.ts)
+web/public/app.js
+web/public/app.js.map
