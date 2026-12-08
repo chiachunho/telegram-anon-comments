@@ -239,7 +239,7 @@ function start(tg: TelegramWebApp) {
 
   async function init() {
     tg.ready();
-    tg.expand();
+    // No tg.expand(): the link opens in compact (half-height) mode and expanding would undo it
     applyTheme();
     tg.onEvent?.("themeChanged", applyTheme);
 

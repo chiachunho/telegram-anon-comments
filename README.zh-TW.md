@@ -9,7 +9,7 @@
                              │ bot 記下「貼文 ID → 群組訊息 ID」(KV)，
                              │ 並回覆一則附「匿名留言」按鈕的訊息（留言區第一則）
                              ▼
-https://t.me/<bot>/<app>?startapp=<頻道ID>_<貼文ID>
+https://t.me/<bot>/<app>?startapp=<頻道ID>_<貼文ID>&mode=compact
    ▼
 Mini App（web/）── Authorization: tma <initData> ──▶ Worker /api/comment
                                                        │ 驗證 initData 簽章、限流

@@ -32,7 +32,7 @@ describe("webhook", () => {
     expect(res.status).toBe(403);
   });
 
-  const COMMENT_BUTTON = { text: "匿名留言", url: "https://t.me/my_bot/comment?startapp=1111111111_10" };
+  const COMMENT_BUTTON = { text: "匿名留言", url: "https://t.me/my_bot/comment?startapp=1111111111_10&mode=compact" };
 
   it("never touches the channel post; replies in the comments with the button", async () => {
     const env = makeEnv();
@@ -100,7 +100,7 @@ describe("webhook", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].method).toBe("sendMessage");
     expect(calls[0].body.reply_parameters.message_id).toBe(600);
-    expect(calls[0].body.reply_markup.inline_keyboard[0][0].url).toBe("https://t.me/my_bot/comment?startapp=1111111111_20");
+    expect(calls[0].body.reply_markup.inline_keyboard[0][0].url).toBe("https://t.me/my_bot/comment?startapp=1111111111_20&mode=compact");
   });
 
   it("/enable lets an admin enable an old post", async () => {

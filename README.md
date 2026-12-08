@@ -11,7 +11,7 @@ Channel post ──(auto-forward)──▶ Discussion group
                                     │ "匿名留言" (Comment anonymously) button
                                     │ (the first comment in the thread)
                                     ▼
-https://t.me/<bot>/<app>?startapp=<channelID>_<postID>
+https://t.me/<bot>/<app>?startapp=<channelID>_<postID>&mode=compact
    ▼
 Mini App (web/) ── Authorization: tma <initData> ──▶ Worker /api/comment
                                                        │ Verify the initData signature, rate limit
