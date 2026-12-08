@@ -40,7 +40,7 @@ const zhTW = {
   // Admin log (shared) and its button toasts (per-user)
   logWhereMulti: (channelId: string, postId: number) => `頻道 ${channelId} · 貼文 #${postId}`,
   logWhere: (postId: number) => `貼文 #${postId}`,
-  logNotify: "🔔 回覆通知",
+  logNotify: "✅ 回覆通知",
   noName: "（沒有名字）",
   viewComments: "查看留言",
   deleteComment: "刪除留言",
@@ -88,7 +88,7 @@ const en: Messages = {
   discussionPrompt: "Tap the button below to comment anonymously",
   logWhereMulti: (channelId, postId) => `Channel ${channelId} · Post #${postId}`,
   logWhere: (postId) => `Post #${postId}`,
-  logNotify: "🔔 Reply DMs",
+  logNotify: "✅ Reply DMs",
   noName: "(no name)",
   viewComments: "View comments",
   deleteComment: "Delete comment",

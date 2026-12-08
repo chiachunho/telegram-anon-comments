@@ -195,7 +195,7 @@ describe("reply notifications: admin log", () => {
   }
 
   it("marks comments whose author asked for reply DMs, and only those", async () => {
-    expect(await logText(true)).toBe("貼文 #10 · 匿名 · 🔔 回覆通知\nReal · ID 42\n──────────\nhello");
+    expect(await logText(true)).toBe("貼文 #10 · 匿名 · ✅ 回覆通知\nReal · ID 42\n──────────\nhello");
     expect(await logText(false)).toBe("貼文 #10 · 匿名\nReal · ID 42\n──────────\nhello");
   });
 });
